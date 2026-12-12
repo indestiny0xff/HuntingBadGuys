@@ -80,6 +80,11 @@ class _NullDB:
     async def delete_api_key(self, key_id: str) -> None: ...
     async def touch_api_key(self, key_id: str, when: str) -> None: ...
 
+    async def save_llm_config(self, owner: str, data: dict) -> None: ...
+    async def delete_llm_config(self, owner: str) -> None: ...
+    async def save_llm_run(self, uid: str, run: dict) -> None: ...
+    async def delete_llm_run(self, uid: str, run_id: str) -> None: ...
+
     async def get_result(self, result_id: str) -> dict | None:
         return None
 
@@ -151,6 +156,8 @@ class _PostgresDB:
             "notifications": {},
             "users": [],
             "api_keys": [],
+            "llm_configs": {},
+            "llm_runs": {},
         }
         async with self._pool.acquire() as conn:
             # Users
@@ -247,7 +254,75 @@ class _PostgresDB:
             except Exception as exc:
                 log.warning("DB load api_keys: %s", exc)
 
+            # Assistant settings and saved runs
+            try:
+                for r in await conn.fetch("SELECT owner, data FROM llm_configs"):
+                    data = r["data"] if isinstance(r["data"], dict) else json.loads(r["data"])
+                    out["llm_configs"][r["owner"]] = data
+            except Exception as exc:
+                log.warning("DB load llm_configs: %s", exc)
+            try:
+                rows = await conn.fetch(
+                    "SELECT id, user_id, data FROM llm_runs ORDER BY created_at ASC"
+                )
+                for r in rows:
+                    data = r["data"] if isinstance(r["data"], dict) else json.loads(r["data"])
+                    out["llm_runs"].setdefault(r["user_id"], {})[r["id"]] = data
+            except Exception as exc:
+                log.warning("DB load llm_runs: %s", exc)
+
         return out
+
+    # -- Assistant ----------------------------------------------------------------
+
+    async def save_llm_config(self, owner: str, data: dict) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO llm_configs (owner, data) VALUES ($1, $2::jsonb)
+                    ON CONFLICT (owner) DO UPDATE SET data = EXCLUDED.data
+                    """,
+                    owner,
+                    self._json(data),
+                )
+        except Exception as exc:
+            log.warning("DB save_llm_config: %s", exc)
+
+    async def delete_llm_config(self, owner: str) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute("DELETE FROM llm_configs WHERE owner = $1", owner)
+        except Exception as exc:
+            log.warning("DB delete_llm_config: %s", exc)
+
+    async def save_llm_run(self, uid: str, run: dict) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO llm_runs (id, user_id, case_id, agent, created_at, data)
+                    VALUES ($1, $2, $3, $4, $5::timestamptz, $6::jsonb)
+                    ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data
+                    """,
+                    run["id"],
+                    uid,
+                    (run.get("scope") or {}).get("case_id"),
+                    run.get("agent", ""),
+                    _parse_ts(run.get("created_at")),
+                    self._json(run),
+                )
+        except Exception as exc:
+            log.warning("DB save_llm_run: %s", exc)
+
+    async def delete_llm_run(self, uid: str, run_id: str) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    "DELETE FROM llm_runs WHERE id = $1 AND user_id = $2", run_id, uid
+                )
+        except Exception as exc:
+            log.warning("DB delete_llm_run: %s", exc)
 
     # -- API keys -----------------------------------------------------------------
 

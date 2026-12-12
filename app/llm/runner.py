@@ -1,0 +1,358 @@
+"""Agent run lifecycle: resolve the scope, build the evidence, drive the tool
+loop in the background and keep the answer.
+
+A run is a plain dict stored in ``state._user_llm_runs`` and mirrored to the
+``llm_runs`` table, so an analysis is read back later instead of being paid
+for again.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from .. import db as _db
+from .. import state
+from ..config import settings
+from ..models import LLMScope, UserInDB
+from ..security import sanitize_for_log
+from . import agents as agents_mod
+from . import context as ctx
+from .base import LLMError, ToolResult
+from .config import Resolved
+from .providers import build_client
+from .tools import Toolbox
+
+log = logging.getLogger(__name__)
+
+_tasks: dict[str, asyncio.Task] = {}
+_FINISH_NOTE = (
+    "You have used the tool budget for this run. Do not call any more tools: "
+    "write your final answer now from what you have gathered, and say what you "
+    "could not check."
+)
+
+
+class ScopeError(Exception):
+    """The requested scope cannot be analysed. ``status`` is the HTTP status."""
+
+    def __init__(self, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+# ── Scope resolution ──────────────────────────────────────────────────────────
+
+
+def _case_for(uid: str, case_id: str, team: bool) -> dict | None:
+    case = state._cases_for(uid).get(case_id)
+    if case is None and team:
+        for cases in state._user_cases.values():
+            if case_id in cases:
+                case = cases[case_id]
+                break
+    return case.model_dump() if case else None
+
+
+def _case_results(uid: str, case_id: str, team: bool) -> list[dict]:
+    """Results of a case: the caller's own, or team-wide for the shared report
+    (the same set ``/cases/{id}/report-results`` already exposes)."""
+    stores = state._stores.values() if team else [state._store_for(uid)]
+    return [r for store in stores for r in store.values() if r.get("case_id") == case_id]
+
+
+class _Scope:
+    """Resolved scope: the results a run may read and how to describe them."""
+
+    def __init__(self, uid: str, scope: LLMScope) -> None:
+        self.uid = uid
+        self.scope = scope
+        self.case: dict | None = None
+        self.results: list[dict] = []
+        self.result: dict | None = None
+        self.entry: dict | None = None
+        self.title = ""
+        kind = scope.type
+
+        if kind in ("result", "file"):
+            self.result = state._store_for(uid).get(scope.result_id or "")
+            if not self.result:
+                raise ScopeError("Result not found", 404)
+            self.results = [self.result]
+            self.title = str(self.result.get("target", ""))
+            if self.result.get("case_id"):
+                self.case = _case_for(uid, self.result["case_id"], team=False)
+            if kind == "file":
+                self.entry = next(
+                    (e for e in self.result.get("efa") or [] if e.get("path") == scope.path), None
+                )
+                if not self.entry:
+                    raise ScopeError(
+                        "This file has not been analysed yet. Run EFA on the result first.", 404
+                    )
+                self.title = f"{self.title} {scope.sub_path or scope.path}"
+            return
+
+        if not scope.case_id:
+            if kind == "node":
+                self.title = str((scope.node or {}).get("label", "node"))[:120]
+                return
+            raise ScopeError("Select a case first")
+        team = kind == "report"
+        self.case = _case_for(uid, scope.case_id, team)
+        if not self.case:
+            raise ScopeError("Case not found", 404)
+        self.results = _case_results(uid, scope.case_id, team)
+        if not self.results and kind != "node":
+            raise ScopeError("This case has no results yet. Scan a target into it first.")
+        name = self.case.get("name", "")
+        self.title = {
+            "graph": f"Graph: {name}",
+            "report": f"Report: {name}",
+            "node": str((scope.node or {}).get("label", name))[:120],
+        }.get(kind, name)
+
+    def evidence(self, budget: int) -> dict[str, Any]:
+        kind = self.scope.type
+        if kind == "result":
+            return {"result": ctx.result_digest(self.result or {})}
+        if kind == "file":
+            result = self.result or {}
+            return {
+                "served_from": {
+                    "target": result.get("target"),
+                    "final_url": result.get("final_url"),
+                    "result_id": result.get("_id"),
+                    "path": self.scope.path,
+                    "sub_path": self.scope.sub_path,
+                },
+                "file": ctx.file_digest(self.entry or {}, self.scope.sub_path, budget),
+            }
+        if kind in ("graph", "node"):
+            from ..routes.graph import build_case_graph
+
+            out: dict[str, Any] = {}
+            if kind == "node" and self.scope.node:
+                out["selected_node"] = ctx.compact(self.scope.node, 400, 60)
+            if self.results:
+                out["case"] = {"name": (self.case or {}).get("name")}
+                out["shared_attributes"] = ctx.pivots(self.results)
+                out["graph"] = ctx.graph_digest(build_case_graph(self.results), budget // 2)
+            return out
+        return ctx.case_digest(self.case, self.results, budget)
+
+
+# ── Run records ───────────────────────────────────────────────────────────────
+
+
+def summary(run: dict) -> dict:
+    """List view of a run: everything except the full answer."""
+    out = {k: v for k, v in run.items() if k not in ("output_md", "steps")}
+    out["step_count"] = len(run.get("steps") or [])
+    # Plain-text teaser: markdown marks would show up raw in the list.
+    out["excerpt"] = " ".join(re.sub(r"[*#`|>_]+", " ", run.get("output_md") or "").split())[:220]
+    return out
+
+
+def running_count(uid: str) -> int:
+    return sum(1 for r in state._llm_runs_for(uid).values() if r.get("status") == "running")
+
+
+def mark_interrupted() -> int:
+    """Called after hydration: a run still 'running' was cut off by a restart."""
+    count = 0
+    for runs in state._user_llm_runs.values():
+        for run in runs.values():
+            if run.get("status") == "running":
+                run["status"] = "error"
+                run["error"] = "Interrupted by a server restart. Run it again."
+                run["finished_at"] = _now()
+                count += 1
+    return count
+
+
+async def delete_run(uid: str, run_id: str) -> bool:
+    task = _tasks.pop(run_id, None)
+    if task and not task.done():
+        task.cancel()
+    existed = state._llm_runs_for(uid).pop(run_id, None) is not None
+    if existed:
+        await _db.get_db().delete_llm_run(uid, run_id)
+    return existed
+
+
+async def drop_user(uid: str) -> None:
+    """Forget every run of a deleted account (the database cascades on its own)."""
+    for run_id in list(state._llm_runs_for(uid)):
+        task = _tasks.pop(run_id, None)
+        if task and not task.done():
+            task.cancel()
+    state._user_llm_runs.pop(uid, None)
+
+
+# ── Execution ─────────────────────────────────────────────────────────────────
+
+
+async def _prepare(run: dict, agent: agents_mod.Agent, scope: _Scope) -> None:
+    """Deterministic work done before the model is involved."""
+    if agent.prepare != "disassemble" or scope.entry is None:
+        return
+    binary = ctx.find_binary(scope.entry, scope.scope.sub_path)
+    if not binary or binary.get("disasm") or not binary.get("hex_dump"):
+        return
+    file_type = scope.entry.get("file_type")
+    if file_type not in ("pe", "elf", "binary", "apk", "ipa"):
+        return
+    from ..services import disasm_svc
+
+    step = {"tool": "disassemble", "detail": "radare2 disassembly and decompilation", "ok": True}
+    run["steps"].append(step)
+    result = await disasm_svc.analyse(
+        binary["hex_dump"], {"apk": "elf", "ipa": "binary"}.get(str(file_type), str(file_type))
+    )
+    binary["disasm"] = result
+    step["ok"] = not result.get("error")
+    if result.get("error"):
+        step["detail"] = f"radare2: {result['error']}"
+    # Keep the disassembly like the DDV button does, so it is not recomputed.
+    await _db.get_db().patch_result(
+        scope.uid, str((scope.result or {}).get("_id")), {"efa": (scope.result or {}).get("efa")}
+    )
+
+
+def _request_text(agent: agents_mod.Agent, scope: _Scope, question: str, evidence: dict) -> str:
+    parts = [f"<evidence>\n{ctx.to_json(evidence)}\n</evidence>"]
+    if scope.scope.selection:
+        parts.append(
+            "<selected_text>\n"
+            + ctx.clip_text(scope.scope.selection, 20_000)
+            + "\n</selected_text>"
+        )
+    request = question.strip() or f"Run your {agent.label.lower()} analysis on this evidence."
+    parts.append(f"<request>\n{request}\n</request>")
+    return "\n\n".join(parts)
+
+
+async def _execute(run: dict, agent: agents_mod.Agent, scope: _Scope, cfg: Resolved) -> None:
+    uid = scope.uid
+    client = None
+    try:
+        client = build_client(cfg.provider, cfg.model, cfg.api_key, cfg.base_url, cfg.effort)
+        await _prepare(run, agent, scope)
+        evidence = scope.evidence(settings.llm_max_context_chars)
+        toolbox = Toolbox(scope.results, list(agent.tools))
+        tools = toolbox.specs() if scope.results else []
+        system = agents_mod.system_prompt(agent)
+        prompt = _request_text(agent, scope, run.get("question", ""), evidence)
+        run["context_chars"] = len(prompt)
+        messages: list[dict[str, Any]] = [client.user_message(prompt)]
+        max_steps = max(1, settings.llm_max_steps)
+
+        for step in range(max_steps + 1):
+            reply = await client.turn(system, messages, tools)
+            run["input_tokens"] += reply.input_tokens
+            run["output_tokens"] += reply.output_tokens
+            run["model"] = reply.model or run["model"]
+            if reply.stop == "refusal":
+                run["status"] = "refused"
+                run["error"] = reply.text or "The provider's safety system declined this request."
+                return
+            if reply.stop == "tool_use" and reply.tool_calls and step < max_steps:
+                messages.append(reply.raw)
+                results: list[ToolResult] = []
+                for call in reply.tool_calls:
+                    content, is_error = await toolbox.call(call.name, call.input)
+                    results.append(ToolResult(call=call, content=content, is_error=is_error))
+                    run["steps"].append(
+                        {
+                            "tool": call.name,
+                            "detail": toolbox.describe(call.name, call.input),
+                            "ok": not is_error,
+                        }
+                    )
+                messages.extend(client.tool_result_messages(results))
+                if step == max_steps - 1:
+                    messages.append(client.user_message(_FINISH_NOTE))
+                continue
+            text = (reply.text or "").strip()
+            if not text:
+                raise LLMError("The model returned no answer. Run it again.")
+            if reply.stop == "max_tokens":
+                text += "\n\n_The answer was cut off at the output limit._"
+            run["output_md"] = text
+            run["status"] = "done"
+            return
+        raise LLMError("The run ended without an answer.")
+    except asyncio.CancelledError:
+        run["status"] = "cancelled"
+        run["error"] = "Cancelled."
+        raise
+    except LLMError as exc:
+        run["status"] = "error"
+        run["error"] = str(exc)
+    except Exception as exc:
+        log.error("Assistant run %s failed: %s", run["id"], exc, exc_info=True)
+        run["status"] = "error"
+        run["error"] = "The run failed unexpectedly. Check the server log."
+    finally:
+        run["finished_at"] = _now()
+        _tasks.pop(run["id"], None)
+        if client is not None:
+            try:
+                await client.close()
+            except Exception:
+                pass
+        if run["id"] in state._llm_runs_for(uid):
+            await asyncio.shield(_db.get_db().save_llm_run(uid, run))
+        log.info(
+            "[%s] assistant run %s %s: %s (%d in / %d out tokens, %d steps)",
+            run.get("username", uid),
+            agent.name,
+            sanitize_for_log(run.get("title", "")),
+            run["status"],
+            run["input_tokens"],
+            run["output_tokens"],
+            len(run["steps"]),
+        )
+
+
+async def start(
+    user: UserInDB, agent: agents_mod.Agent, scope: LLMScope, question: str, cfg: Resolved
+) -> dict:
+    """Validate the scope, record the run and launch it in the background."""
+    if scope.type not in agent.scopes:
+        raise ScopeError(f"The '{agent.label}' agent does not work on a {scope.type}.")
+    resolved = _Scope(user.id, scope)
+    run: dict[str, Any] = {
+        "id": str(uuid.uuid4()),
+        "agent": agent.name,
+        "agent_label": agent.label,
+        "scope": scope.model_dump(exclude={"node", "selection"}, exclude_none=True),
+        "title": resolved.title,
+        "question": question.strip(),
+        "status": "running",
+        "created_at": _now(),
+        "finished_at": None,
+        "provider": cfg.provider,
+        "model": cfg.model,
+        "key_source": cfg.source,
+        "username": user.username,
+        "output_md": "",
+        "error": "",
+        "steps": [],
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "context_chars": 0,
+    }
+    state._llm_runs_for(user.id)[run["id"]] = run
+    await _db.get_db().save_llm_run(user.id, run)
+    _tasks[run["id"]] = asyncio.create_task(_execute(run, agent, resolved, cfg))
+    return run

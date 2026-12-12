@@ -97,6 +97,18 @@
     /* ── Content area ── */
     .content { flex: 1; padding: .9rem 1.4rem; overflow: auto; min-height: 0 }
 
+    /* ── Assistant panel ── */
+    .llm-grid { display: grid; grid-template-columns: minmax(280px, 460px) minmax(280px, 1fr); gap: 1rem; align-items: start }
+    .llm-box { background: var(--surf); border: 1px solid var(--border); border-radius: 4px; padding: .9rem 1rem }
+    .llm-h { font-size: .66rem; letter-spacing: .1em; color: var(--dim); font-weight: 700; margin-bottom: .45rem }
+    .llm-p { font-size: .7rem; color: var(--muted); line-height: 1.6; margin: .2rem 0 .5rem }
+    .llm-p code { color: var(--dim) }
+    .llm-l { display: block; font-size: .62rem; letter-spacing: .08em; color: var(--muted); margin: .6rem 0 .25rem }
+    .llm-in { width: 100%; box-sizing: border-box; padding: .4rem .6rem; font-size: .74rem; font-family: var(--mono); background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 3px; outline: none }
+    .llm-in:focus { border-color: var(--cyan) }
+    .llm-state { font-size: .7rem; color: var(--dim); padding: .45rem .6rem; background: var(--bg); border: 1px solid var(--border); border-radius: 3px; margin: .3rem 0 }
+    @media (max-width: 820px) { .llm-grid { grid-template-columns: 1fr } }
+
     /* ── Toolbar ── */
     .toolbar {
       display: flex; gap: .45rem; align-items: center;
@@ -287,6 +299,7 @@
     <button class="tab active" id="tab-btn-logs" onclick="showTab('logs')">LOGS</button>
     <button class="tab" id="tab-btn-users" onclick="showTab('users')">ACCOUNTS</button>
     <button class="tab" id="tab-btn-changelog" onclick="showTab('changelog')">CHANGELOG</button>
+    <button class="tab" id="tab-btn-assistant" onclick="showTab('assistant')">ASSISTANT</button>
     <button class="tab" id="tab-btn-system" onclick="showTab('system')">SYSTEM</button>
   </div>
 
@@ -374,6 +387,45 @@
     </div>
 
     <!-- System panel -->
+    <!-- Assistant panel: the AI provider shared by every account -->
+    <div id="panel-assistant" hidden>
+      <div class="llm-grid">
+        <div class="llm-box">
+          <div class="llm-h">TEAM AI PROVIDER</div>
+          <p class="llm-p">One provider key that every account uses for agent runs, unless an analyst saved a personal key in the app (Assistant, Settings). The key is encrypted on the server and never shown again.</p>
+          <div id="llm-state" class="llm-state"></div>
+          <label class="llm-l" for="llm-prov">PROVIDER</label>
+          <select id="llm-prov" class="llm-in" onchange="llmSync()"></select>
+          <div id="llm-url-f">
+            <label class="llm-l" for="llm-url">BASE URL</label>
+            <input id="llm-url" class="llm-in" type="url" placeholder="http://ollama:11434/v1"/>
+            <p class="llm-p">Any server that speaks the OpenAI chat completions API (Ollama, vLLM, LM Studio, OpenRouter, Mistral). A private address is allowed here.</p>
+          </div>
+          <label class="llm-l" for="llm-key">API KEY</label>
+          <input id="llm-key" class="llm-in" type="password" autocomplete="off"/>
+          <label class="llm-l" for="llm-model">MODEL</label>
+          <input id="llm-model" class="llm-in" list="llm-models" autocomplete="off"/><datalist id="llm-models"></datalist>
+          <div id="llm-effort-f">
+            <label class="llm-l" for="llm-effort">REASONING EFFORT</label>
+            <select id="llm-effort" class="llm-in"><option>low</option><option>medium</option><option selected>high</option><option>xhigh</option><option>max</option></select>
+          </div>
+          <div class="toolbar" style="margin-top:.8rem">
+            <button onclick="llmSave()">SAVE</button>
+            <button onclick="llmRemove()">REMOVE SAVED KEY</button>
+            <span id="llm-msg" class="count" style="margin-left:0"></span>
+          </div>
+        </div>
+        <div class="llm-box">
+          <div class="llm-h">AGENTS</div>
+          <p class="llm-p">Each agent is a markdown profile. Built-in profiles ship with the application; add your own, or override one by name, with a <code>.md</code> file in <code>&lt;data dir&gt;/agents/</code>. An <code>AGENTS.md</code> there replaces the shared analyst profile.</p>
+          <table><thead><tr><th>AGENT</th><th>WORKS ON</th><th>SOURCE</th></tr></thead>
+            <tbody id="llm-agents"><tr><td colspan="3" class="empty">LOADING</td></tr></tbody></table>
+          <div class="llm-h" style="margin-top:1rem">WHAT LEAVES THE SERVER</div>
+          <p class="llm-p">Nothing is sent until an analyst starts a run. A run sends a digest of the selected evidence (targets, DNS, WHOIS, headers, file strings, decompiled code, extracted indicators, report notes) to the provider above. Set <code>HUNTER_LLM_ENABLED=false</code> to remove the assistant entirely, or point it at a model server you host to keep evidence in house.</p>
+        </div>
+      </div>
+    </div>
+
     <div id="panel-system" hidden>
       <div class="toolbar">
         <a class="btn" href="/api/docs" target="_blank" rel="noopener" style="text-decoration:none">API REFERENCE (SWAGGER)</a>
@@ -417,6 +469,8 @@
       await fetchUsers();
       await fetchInfo();
       await fetchChangelog();
+      await fetchLlm();
+      if (location.hash === '#assistant') showTab('assistant');
 
       _refreshTimer = setInterval(() => {
         if (document.getElementById('auto-refresh').checked) fetchLogs();
@@ -726,8 +780,60 @@
       document.getElementById('changelog-body').innerHTML = d.html;
     }
 
+    /* ── Assistant (team AI provider) ── */
+    let _llm = null;
+    async function fetchLlm() {
+      const r = await fetch('/admin/api/llm').catch(() => null);
+      if (!r?.ok) return;
+      _llm = await r.json();
+      const cur = _llm.settings || { provider: (_llm.environment || {}).provider || 'anthropic', model: '', base_url: '', effort: 'high' };
+      document.getElementById('llm-prov').innerHTML = _llm.providers.map(p =>
+        `<option value="${esc(p.id)}"${p.id === cur.provider ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+      document.getElementById('llm-url').value = cur.base_url || '';
+      document.getElementById('llm-model').value = cur.model || '';
+      document.getElementById('llm-effort').value = cur.effort || 'high';
+      document.getElementById('llm-key').placeholder = _llm.settings?.has_key ? `stored (${_llm.settings.key_hint}) - leave empty to keep it` : 'paste the provider key';
+      const st = document.getElementById('llm-state');
+      if (!_llm.enabled) st.innerHTML = '<span style="color:var(--amber)">DISABLED BY HUNTER_LLM_ENABLED=false</span>';
+      else if (_llm.settings?.usable) st.innerHTML = `<span style="color:var(--green)">ACTIVE</span> saved here: ${esc(_llm.settings.provider)} ${esc(_llm.settings.model || 'default model')}`;
+      else if (_llm.settings) st.innerHTML = '<span style="color:var(--red)">STORED KEY UNREADABLE</span> the server secret changed, enter the key again';
+      else if (_llm.environment) st.innerHTML = `<span style="color:var(--green)">ACTIVE</span> from the environment: ${esc(_llm.environment.provider)} ${esc(_llm.environment.model)}`;
+      else st.innerHTML = '<span style="color:var(--muted)">NOT CONFIGURED</span> analysts must bring their own key' + (_llm.user_keys_allowed ? '' : ' (and personal keys are disabled)');
+      document.getElementById('llm-agents').innerHTML = _llm.agents.map(a =>
+        `<tr><td><b>${esc(a.label)}</b><br><span style="color:var(--muted)">${esc(a.description)}</span></td><td>${esc(a.scopes.join(', '))}</td><td>${a.builtin ? 'built-in' : 'custom'}</td></tr>`).join('');
+      llmSync();
+    }
+    function llmSync() {
+      const p = (_llm?.providers || []).find(x => x.id === document.getElementById('llm-prov').value) || {};
+      document.getElementById('llm-url-f').style.display = p.custom_url ? '' : 'none';
+      document.getElementById('llm-effort-f').style.display = p.effort ? '' : 'none';
+      document.getElementById('llm-models').innerHTML = (p.models || []).map(m => `<option value="${esc(m)}">`).join('');
+      document.getElementById('llm-model').placeholder = p.default_model ? `empty = ${p.default_model}` : 'model name (required)';
+    }
+    async function llmSave() {
+      const msg = document.getElementById('llm-msg');
+      const body = {
+        provider: document.getElementById('llm-prov').value,
+        model: document.getElementById('llm-model').value.trim(),
+        base_url: document.getElementById('llm-url').value.trim(),
+        effort: document.getElementById('llm-effort').value,
+      };
+      const key = document.getElementById('llm-key').value;
+      if (key) body.api_key = key;
+      const r = await fetch('/admin/api/llm', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+      const d = r ? await r.json().catch(() => ({})) : {};
+      if (r?.ok) { document.getElementById('llm-key').value = ''; msg.style.color = 'var(--green)'; msg.textContent = 'SAVED'; fetchLlm(); }
+      else { msg.style.color = 'var(--red)'; msg.textContent = typeof d.detail === 'string' ? d.detail : 'SAVE FAILED'; }
+    }
+    async function llmRemove() {
+      if (!confirm('Remove the saved team provider key?')) return;
+      await fetch('/admin/api/llm', { method: 'DELETE' }).catch(() => null);
+      document.getElementById('llm-msg').textContent = '';
+      fetchLlm();
+    }
+
     /* ── Tab switcher ── */
-    const TABS = ['logs', 'users', 'changelog', 'system'];
+    const TABS = ['logs', 'users', 'changelog', 'assistant', 'system'];
     function showTab(name) {
       for (const t of TABS) {
         document.getElementById('panel-' + t).hidden = name !== t;

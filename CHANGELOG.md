@@ -7,7 +7,41 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
 ### Added
+
+- AI assistant. Agents read the evidence the platform already collected and
+  reason over it with the profile of a senior threat intelligence analyst:
+  investigate a whole case (clues ranked, hypotheses, next pivots), triage one
+  result, reverse engineer a file from its strings and decompiled code, read
+  the relationship graph, draft the publication, write detections (YARA, Sigma,
+  Suricata, hunting queries) or explain whatever is selected. Started from the
+  Assistant button or the AI button on a case, a result card, an analysed file,
+  the graph, a graph node and the publication editor.
+- Bring your own model: Anthropic Claude, OpenAI or any OpenAI-compatible
+  server (Ollama, vLLM, LM Studio, OpenRouter, Mistral). One team key set by an
+  administrator (admin console, Assistant tab, or `HUNTER_LLM_*`), and an
+  optional personal key per account. Keys are encrypted at rest and never
+  returned by the API.
+- Agent profiles are markdown files (`app/llm/agents/*.md`) with a shared
+  analyst profile in `AGENTS.md`. Operators add or override profiles by
+  dropping files in `<data dir>/agents/`.
+- Every run is stored (`llm_runs` table): question, tool steps, answer, model
+  and token counts. Saved runs can be reopened, added to the publication,
+  downloaded or deleted, so an analysis is never paid for twice.
+- Evidence digests built with plain program logic: results are reduced to a
+  bounded summary, overlaps between the results of a case (shared IPs, name
+  servers, certificates, file hashes, header and screenshot hashes, extracted
+  indicators) are computed before the model sees anything, and agents fetch
+  detail on demand through read-only tools (result sections, the query
+  language, file analysis, function decompilation, string search).
+- API: `/api/v1/llm/runs` starts and reads agent runs with an API key, next to
+  `/llm/status`, `/llm/agents` and `/llm/settings`.
+- First-run guide: a tour of the app on the first sign-in of an empty account,
+  and a Guide button with a setup checklist computed from the real state
+  (admin password replaced, provider connected, first case, first scan, first
+  agent run, API key).
 
 - Outbound proxy support: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` in `.env`
   are passed to the image build and to the `app` and `caddy` containers for
@@ -15,6 +49,13 @@ admin console under the Changelog tab.
 - Case report (RPT and blog): a "Network Traffic (NT)" section per target with
   the live capture (fetch, XHR, other requests, WebSockets) and the static
   per-file extraction (calls, forms, API bases, GraphQL endpoints, beacons).
+
+### Changed
+
+- Case actions in the sidebar moved to their own row so case names stay readable.
+- `/static/<name>.js|css` serves first-party assets; the assistant and the
+  guide live in `static/assistant.js` and `static/assistant.css`.
+- The relationship graph builder is a reusable function (`build_case_graph`).
 
 ### Fixed
 
@@ -27,6 +68,13 @@ admin console under the Changelog tab.
   the payload exceeds the 16 MB proxy limit.
 - CI format check: ruff 0.17 formats Python code blocks in Markdown, so the two
   `httpx.Client` examples in the README are now written the way it expects.
+
+### Security
+
+- Scanned content is attacker-controlled, so agents receive it as marked,
+  untrusted evidence, have read-only tools limited to the results of the run's
+  owner, and their output is rendered as sanitised markdown without images.
+- Only administrators can configure a custom model endpoint.
 
 ## [1.0.0] - 2026-10-17
 

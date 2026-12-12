@@ -15,6 +15,8 @@ from fastapi.responses import JSONResponse
 
 from . import __version__, apikeys, auth, browser, db, sso, state
 from .config import settings
+from .llm import config as llm_config
+from .llm import runner as llm_runner
 from .logbuffer import configure_logging
 from .middleware import SecurityMiddleware
 from .models import AlertNotification, AlertRule, ApiKey, Case, Folder, UserInDB
@@ -27,6 +29,7 @@ from .routes import (
     export,
     extraction,
     graph,
+    llm,
     pages,
     public,
     store,
@@ -51,7 +54,8 @@ async def _alert_scheduler() -> None:
 
 
 async def _hydrate_from_db() -> None:
-    """Load users, results, cases, folders, alerts and notifications into memory."""
+    """Load users, results, cases, folders, alerts, notifications and assistant
+    settings and runs into memory."""
     data = await db.get_db().load_all()
     for uid, results in data.get("results", {}).items():
         state._stores[uid] = results
@@ -71,6 +75,14 @@ async def _hydrate_from_db() -> None:
             state._user_notifications[uid] = [AlertNotification(**n) for n in notifs]
         except Exception as exc:
             log.warning("Could not restore notifications for %s: %s", uid, exc)
+
+    for owner, cfg in data.get("llm_configs", {}).items():
+        llm_config.register(owner, cfg)
+    for uid, runs in data.get("llm_runs", {}).items():
+        state._user_llm_runs[uid] = runs
+    interrupted = llm_runner.mark_interrupted()
+    if interrupted:
+        log.info("Marked %d assistant run(s) interrupted by the restart", interrupted)
 
     # Users: the database wins over a stale users.json; then push any
     # JSON-only users (fresh database bootstrap) back into the database.
@@ -99,6 +111,7 @@ async def _hydrate_from_db() -> None:
 async def lifespan(app: FastAPI):
     auth.load_users()
     apikeys.load_keys()
+    llm_config.load_file()
     await db.init_db(settings.db_dsn)
     await _hydrate_from_db()
     await auth.bootstrap_admin()
@@ -146,6 +159,7 @@ app.include_router(admin.router)
 app.include_router(extraction.router)
 app.include_router(graph.router)
 app.include_router(export.router)
+app.include_router(llm.router)
 
 # Versioned API: the same handlers mounted under /api/v1 for integrations
 # (API-key authenticated). The unprefixed paths stay for the web app.
@@ -160,6 +174,7 @@ for _r in (
     extraction.router,
     graph.router,
     export.router,
+    llm.router,
     admin.router,
 ):
     app.include_router(_r, prefix=API_PREFIX, include_in_schema=True)

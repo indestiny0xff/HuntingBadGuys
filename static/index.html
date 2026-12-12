@@ -1670,6 +1670,13 @@
     .alert-item:hover, .notif-item:hover { border-color: var(--border2) }
     .notif-del { opacity: .55 } .notif-item:hover .notif-del { opacity: 1 }
 
+    /* Case actions sit on their own row so the case name stays readable */
+    .case-tools { display: flex; flex-wrap: wrap; gap: .22rem; align-items: center }
+    .case-tools .btn-sm { font-size: .55rem; font-weight: 600; letter-spacing: .03em; padding: .14rem .36rem; border-radius: 4px }
+    .case-item:not(.active) .case-tools { opacity: .6; transition: opacity .15s }
+    .case-item:hover .case-tools, .case-item:focus-within .case-tools { opacity: 1 }
+    .case-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+
     /* ── Main column + query bar ── */
     .main-col { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0 }
     .query-bar {
@@ -1902,6 +1909,7 @@
     }
   
   </style>
+  <link rel="stylesheet" href="/static/assistant.css"/>
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 </head>
 
@@ -2012,6 +2020,7 @@
         <div class="theme-menu"><button type="button" class="btn btn-sm theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:#e2e8f0"></span>Black</button></div></div>
       </nav>
       <div class="hdr-tools">
+        <button id="btn-assistant" class="btn btn-sm tool-ai" onclick="HBGAI.open()" style="display:none" title="AI agents: investigate a case, triage a result, reverse a file, draft the report"><span class="ai-dot" id="ai-dot"></span>Assistant</button>
         <button class="btn btn-sm tool-amber" onclick="openReportsList()" title="Browse & edit all team publications">Coworking</button>
         <button id="btn-dashboard" class="btn btn-sm tool-blue" onclick="openDashboard()" style="display:none">Dashboard</button>
         <button id="btn-graph" class="btn btn-sm tool-cyan" onclick="openGraph()" style="display:none">Graph</button>
@@ -2023,6 +2032,7 @@
         <button class="btn btn-sm" onclick="toggleApiPanel()" title="Manage your API keys">API</button>
         <button class="btn btn-sm" onclick="doLogout()">Logout</button>
       </div>
+      <button id="btn-guide" class="btn btn-sm" onclick="HBGAI.guide()" title="Setup checklist and guided tour">Guide</button>
       <button id="theme-btn" class="btn btn-sm btn-icon" onclick="toggleTheme()" title="Toggle light/dark mode">&#9728;</button>
       <button class="btn btn-sm btn-danger" onclick="clearAll()">Clear all</button>
     </div>
@@ -2281,6 +2291,7 @@
     <div class="dash-topbar">
       <h2 id="graph-title" style="font-size:.9rem;flex:1">Case Graph</h2>
       <span id="graph-legend" style="font-size:.65rem;color:var(--muted)"></span>
+      <button class="ai-btn" onclick="HBGAI.openGraph()" title="Have an AI agent read this graph: clusters, hubs and pivots" style="padding:.3rem .55rem;font-size:.64rem">AI read</button>
       <button class="btn btn-sm" onclick="resetGraphPhysics()" style="color:var(--dim)">&#9881; Layout</button>
       <button class="btn btn-sm" onclick="fitGraph()" style="color:var(--dim)">&#8862; Fit</button>
       <button class="btn btn-sm" onclick="closeGraph()">&#10005; Close</button>
@@ -2303,6 +2314,7 @@
       <button class="btn btn-sm" onclick="rptInsertTable('iocs')" title="Insert IOCs table">IOCs</button>
       <button class="btn btn-sm" onclick="rptInsertTable('files')" title="Insert Files table">Files</button>
       <button class="btn btn-sm" onclick="rptInsertGraph()" title="Render the case graph and embed it">Graph</button>
+      <button class="ai-btn" onclick="HBGAI.openReport()" title="Draft report sections with an AI agent, then insert them at the cursor" style="padding:.3rem .55rem;font-size:.64rem">AI draft</button>
       <button class="btn btn-sm" onclick="saveReport()" style="background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.34);color:#34d399">Save</button>
       <button id="report-publish-btn" class="btn btn-sm" onclick="openPublishDialog()" style="background:rgba(var(--accent-rgb),.14);border-color:rgba(var(--accent-rgb),.34);color:#a855f7" title="Publish this report to the public blog (report, STIX &amp; graph become downloadable there)">Publish</button>
       <button id="report-unpublish-btn" class="btn btn-sm" onclick="unpublishReport()" style="display:none;background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.34);color:#f59e0b" title="Unpublish from the public blog">Unpublish</button>
@@ -3207,6 +3219,7 @@
     ${sc ? `<span class="badge ${statusClass(sc)}">${sc}</span>` : ''}
     ${cloudflare(r) ? '<span class="badge b-cf">CF</span>' : ''}
     <div class="card-actions">
+      ${r._id ? `<button class="ai-btn card-ai-btn" title="Triage or explain this result with an AI agent">AI</button>` : ''}
       ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm efi-btn" title="Extract IOCs (EFI)" style="color:var(--cyan);font-size:.62rem">EFI</button>` : ''}
       ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm efa-btn" title="Analyse files (EFA)" style="color:var(--purple);font-size:.62rem">EFA</button>` : ''}
       ${r._id ? `<button class="btn btn-sm priv-btn" title="${r.is_private ? 'Mark public (currently private)' : 'Mark private'}" style="color:${r.is_private ? 'var(--amber)' : 'var(--muted)'}">${r.is_private ? '&#128274;' : '&#128275;'}</button>` : ''}
@@ -3224,6 +3237,8 @@
       head.querySelector('.stix-btn').addEventListener('click', e => { e.stopPropagation(); exportResultSTIX(r); });
       const delBtn = head.querySelector('.delete-btn');
       if (delBtn) delBtn.addEventListener('click', e => { e.stopPropagation(); deleteItem(r._id); });
+      const aiBtn = head.querySelector('.card-ai-btn');
+      if (aiBtn) aiBtn.addEventListener('click', e => { e.stopPropagation(); HBGAI.openResult(r._id, r.target); });
       const efiBtn = head.querySelector('.efi-btn');
       if (efiBtn) efiBtn.addEventListener('click', e => { e.stopPropagation(); triggerEFI(r, card); });
       const efaBtn = head.querySelector('.efa-btn');
@@ -3994,6 +4009,7 @@
       loadAlerts();
       loadCases();
       loadNotifications();
+      if (window.HBGAI) HBGAI.onLogin(username);
     }
 
     function _apiErr(d, fallback) {
@@ -4362,12 +4378,15 @@
       div.innerHTML = `
         <div style="display:flex;align-items:center;gap:.3rem">
           <span class="case-item-name" style="flex:1" title="${esc(c.description || c.name)}">${esc(c.name)}</span>
-          <button class="btn btn-sm" style="font-size:.5rem;padding:.06rem .25rem;color:var(--cyan)" title="Extract IOCs for all results in case (EFI)" onclick="event.stopPropagation();triggerCaseEFI('${c.id}',this)">EFI</button>
-          <button class="btn btn-sm" style="font-size:.5rem;padding:.06rem .25rem;color:var(--purple)" title="Analyse files for all results in case (EFA)" onclick="event.stopPropagation();triggerCaseEFA('${c.id}',this)">EFA</button>
-          <button class="btn btn-sm" style="font-size:.5rem;padding:.06rem .25rem;color:var(--green)" title="Download investigation report (HTML)" onclick="event.stopPropagation();generateCaseReport('${c.id}',this)">RPT</button>
-          <button class="btn btn-sm" style="font-size:.5rem;padding:.06rem .25rem;color:#f97316" title="Export STIX 2.1 bundle (for MISP / OpenCTI)" onclick="event.stopPropagation();generateCaseSTIX('${c.id}',this)">STIX</button>
           <button class="btn btn-sm" style="font-size:.55rem;padding:.08rem .3rem;color:var(--blue)" title="Toggle searches" onclick="event.stopPropagation();toggleCaseSearches('${c.id}',this)">&#9654;</button>
           <button class="case-del" title="Delete case" onclick="event.stopPropagation();deleteCase('${c.id}')">&#10005;</button>
+        </div>
+        <div class="case-tools">
+          <button class="ai-btn" title="Investigate this case with an AI agent" onclick="event.stopPropagation();HBGAI.openCase('${c.id}')">AI</button>
+          <button class="btn btn-sm" style="color:var(--cyan)" title="Extract IOCs for all results in case (EFI)" onclick="event.stopPropagation();triggerCaseEFI('${c.id}',this)">EFI</button>
+          <button class="btn btn-sm" style="color:var(--purple)" title="Analyse files for all results in case (EFA)" onclick="event.stopPropagation();triggerCaseEFA('${c.id}',this)">EFA</button>
+          <button class="btn btn-sm" style="color:var(--green)" title="Download investigation report (HTML)" onclick="event.stopPropagation();generateCaseReport('${c.id}',this)">RPT</button>
+          <button class="btn btn-sm" style="color:#f97316" title="Export STIX 2.1 bundle (for MISP / OpenCTI)" onclick="event.stopPropagation();generateCaseSTIX('${c.id}',this)">STIX</button>
         </div>
         <div id="case-searches-${c.id}" style="display:none;max-height:160px;overflow-y:auto;border-top:1px solid var(--border);padding-top:.2rem;margin-top:.1rem"></div>`;
       div.querySelector('.case-item-name').addEventListener('click', () => selectCase(c.id));
@@ -5214,6 +5233,9 @@
         const expandBtn = resultId
           ? `<button class="btn btn-sm" style="font-size:.57rem;color:var(--cyan)" onclick="event.stopPropagation();_efaExpand('${resultId}',${idx})" title="Open full analysis in new tab">&#8599;</button>`
           : '';
+        const aiFileBtn = resultId && !['fetch_error','skipped','empty'].includes(ft)
+          ? `<button class="ai-btn" data-path="${esc(entry.path)}" onclick="event.stopPropagation();HBGAI.openFile('${resultId}',this.dataset.path)" title="${['pe','elf','binary','apk','ipa','lnk'].includes(ft) ? 'Reverse this file with an AI agent' : 'Explain this file with an AI agent'}">AI</button>`
+          : '';
         const copyBtn = resultId
           ? `<button class="btn btn-sm" style="font-size:.57rem;color:var(--green)" onclick="event.stopPropagation();_efaCopy('${resultId}',${idx},this)" title="Copy file content">&#9113;</button>`
           : '';
@@ -5223,7 +5245,7 @@
             <span style="font-family:var(--mono);font-size:.7rem;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(entry.path)}">${esc(entry.path)}</span>
             ${entry.entropy != null ? `<span style="font-size:.6rem;color:var(--muted)" title="${esc(entry.entropy_label||'')}">H=${entry.entropy}</span>` : ''}
             ${entry.magic ? `<span style="font-size:.58rem;color:var(--dim)">${esc(entry.magic.slice(0,18))}</span>` : ''}
-            ${rerunBtn}${delBtn}${copyBtn}${expandBtn}
+            ${aiFileBtn}${rerunBtn}${delBtn}${copyBtn}${expandBtn}
             <span id="${uid}-arrow" style="font-size:.58rem;color:var(--muted)">&#9654;</span>
           </div>
           <div id="${uid}" style="display:none;padding:.5rem .6rem;background:var(--surf)">${_renderEFAEntry(entry, resultId)}</div>
@@ -8650,6 +8672,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
             <div style="font-size:.78rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(meta.label)}</div>
             <div style="font-size:.6rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">${esc(meta.type)}</div>
           </div>
+          <button class="ai-btn" data-node="${esc(nodeId)}" onclick="HBGAI.openNode(this.dataset.node)" title="Explain this node with an AI agent">AI</button>
           <button class="btn btn-sm" onclick="document.getElementById('graph-node-panel').style.display='none'" style="flex-shrink:0">✕</button>
         </div>
         ${propsHtml ? `<div style="padding:.4rem .65rem"><div style="font-size:.62rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:.3rem">Properties</div>${propsHtml}</div>` : ''}
@@ -8678,6 +8701,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
     checkAuth();
     setMode('domain');
   </script>
+  <script src="/static/assistant.js"></script>
   <footer style="text-align:center;padding:.4rem 1rem;font-size:.64rem;font-weight:600;color:var(--muted);background:var(--surf);border-top:1px solid var(--border);flex-shrink:0">
     &copy; {{YEAR}} {{APP_NAME}}
   </footer>

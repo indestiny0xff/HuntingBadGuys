@@ -1,0 +1,202 @@
+/* Assistant drawer, first-run guide and tour. Uses the palette variables that
+   index.html defines, so every accent theme and the light mode apply. */
+
+/* ── Header entry points ── */
+.tool-ai {
+  background: rgba(var(--accent-rgb), .14); border: 1px solid rgba(var(--accent-rgb), .42);
+  color: var(--text); font-weight: 600; display: inline-flex; align-items: center; gap: .4rem
+}
+.tool-ai:hover { background: rgba(var(--accent-rgb), .26); border-color: var(--accent); color: var(--text) }
+.ai-dot {
+  width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); flex-shrink: 0;
+  transition: background .2s, box-shadow .2s
+}
+.ai-dot.ready { background: var(--green) }
+.ai-dot.busy { background: var(--amber); animation: ai-pulse 1.1s ease-in-out infinite }
+@keyframes ai-pulse { 50% { box-shadow: 0 0 0 4px rgba(245, 158, 11, .22) } }
+
+/* Small inline "AI" trigger used on cases, result cards, files and graph nodes */
+.ai-btn {
+  font-size: .58rem; font-weight: 700; letter-spacing: .04em; line-height: 1;
+  padding: .16rem .36rem; border-radius: 4px; cursor: pointer; flex-shrink: 0;
+  color: var(--text); background: rgba(var(--accent-rgb), .16);
+  border: 1px solid rgba(var(--accent-rgb), .45); font-family: inherit;
+  transition: background .15s, border-color .15s
+}
+.ai-btn:hover { background: rgba(var(--accent-rgb), .32); border-color: var(--accent) }
+body.ai-off .ai-btn { display: none }
+.card-actions .ai-btn { padding: .3rem .5rem; font-size: .62rem; border-radius: 6px }
+
+/* ── Drawer ── */
+#ai-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); z-index: 8600;
+  display: flex; flex-direction: column; background: var(--surf);
+  border-left: 1px solid var(--border2); box-shadow: -18px 0 48px rgba(0, 0, 0, .45);
+  transform: translateX(102%); transition: transform .22s cubic-bezier(.2, .8, .2, 1);
+  visibility: hidden
+}
+#ai-drawer.open { transform: none; visibility: visible }
+.ai-head {
+  display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem .6rem;
+  border-bottom: 1px solid var(--border); flex-shrink: 0
+}
+.ai-head h2 { font-size: .68rem; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 700; margin: 0 }
+.ai-using { font-size: .66rem; color: var(--muted); margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52% }
+.ai-tabs { display: flex; gap: .2rem; padding: .45rem .9rem 0; border-bottom: 1px solid var(--border); flex-shrink: 0 }
+.ai-tab {
+  background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim);
+  font: inherit; font-size: .74rem; font-weight: 600; padding: .4rem .7rem .5rem; cursor: pointer
+}
+.ai-tab:hover { color: var(--text) }
+.ai-tab.active { color: var(--text); border-bottom-color: var(--accent) }
+.ai-body { flex: 1; min-height: 0; overflow-y: auto; padding: .9rem; display: flex; flex-direction: column; gap: .8rem }
+
+.ai-scope {
+  display: flex; align-items: flex-start; gap: .55rem; padding: .55rem .7rem;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px
+}
+.ai-scope-kind {
+  font-size: .56rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--accent); border: 1px solid rgba(var(--accent-rgb), .45); border-radius: 4px;
+  padding: .12rem .35rem; flex-shrink: 0; margin-top: .1rem
+}
+.ai-scope-name { font-size: .8rem; font-weight: 600; word-break: break-word; line-height: 1.35 }
+.ai-scope-sub { font-size: .66rem; color: var(--muted); margin-top: .1rem }
+
+.ai-label { font-size: .62rem; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); font-weight: 700 }
+.ai-agents { display: flex; flex-direction: column; gap: .3rem }
+.ai-agent {
+  display: flex; flex-direction: column; gap: .12rem; text-align: left; width: 100%;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: .5rem .7rem; cursor: pointer; font: inherit; color: var(--text);
+  transition: border-color .15s, background .15s
+}
+.ai-agent:hover { border-color: var(--border2) }
+.ai-agent.active { border-color: var(--accent); background: rgba(var(--accent-rgb), .1) }
+.ai-agent b { font-size: .78rem; font-weight: 600 }
+.ai-agent span { font-size: .68rem; color: var(--dim); line-height: 1.4 }
+.ai-agent em { font-style: normal; font-size: .56rem; color: var(--muted); margin-left: .4rem; font-weight: 500 }
+
+.ai-input, .ai-select, .ai-textarea {
+  width: 100%; box-sizing: border-box; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 7px; color: var(--text); font-family: var(--font); font-size: .78rem;
+  padding: .5rem .65rem; outline: none; transition: border-color .15s, box-shadow .15s
+}
+.ai-textarea { resize: vertical; min-height: 62px; line-height: 1.5 }
+.ai-input:focus, .ai-select:focus, .ai-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .2) }
+.ai-field { display: flex; flex-direction: column; gap: .3rem }
+.ai-field small, .ai-help { font-size: .66rem; color: var(--muted); line-height: 1.5 }
+.ai-row { display: flex; gap: .45rem; align-items: center; flex-wrap: wrap }
+.ai-run-btn {
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: 0;
+  border-radius: 8px; padding: .58rem 1rem; font: inherit; font-size: .8rem; font-weight: 600;
+  cursor: pointer; box-shadow: 0 4px 16px rgba(var(--accent-rgb), .3)
+}
+.ai-run-btn:hover:not(:disabled) { filter: brightness(1.1) }
+.ai-run-btn:disabled { opacity: .55; cursor: default }
+.ai-chip {
+  display: inline-flex; align-items: center; gap: .35rem; font-size: .66rem; color: var(--dim);
+  background: var(--surf2); border: 1px solid var(--border); border-radius: 999px; padding: .16rem .55rem
+}
+.ai-chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: .7rem; padding: 0 }
+
+.ai-callout {
+  border: 1px solid var(--border2); border-left: 3px solid var(--amber); border-radius: 8px;
+  padding: .65rem .8rem; font-size: .74rem; line-height: 1.55; background: var(--bg)
+}
+.ai-callout.err { border-left-color: var(--red) }
+.ai-callout.ok { border-left-color: var(--green) }
+.ai-callout b { display: block; margin-bottom: .15rem }
+
+/* Run output */
+.ai-run-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
+.ai-run-head b { font-size: .82rem }
+.ai-badge { font-size: .56rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-radius: 4px; padding: .1rem .36rem; border: 1px solid var(--border2); color: var(--dim) }
+.ai-badge.running { color: var(--amber); border-color: rgba(245, 158, 11, .45) }
+.ai-badge.done { color: var(--green); border-color: rgba(16, 185, 129, .45) }
+.ai-badge.error, .ai-badge.refused, .ai-badge.cancelled { color: var(--red); border-color: rgba(239, 68, 68, .45) }
+.ai-meta { font-size: .64rem; color: var(--muted); font-family: var(--mono) }
+.ai-steps { display: flex; flex-direction: column; gap: .12rem; font-family: var(--mono); font-size: .64rem; color: var(--dim) }
+.ai-steps div { display: flex; gap: .45rem; align-items: baseline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ai-steps i { font-style: normal; color: var(--green); flex-shrink: 0 }
+.ai-steps i.bad { color: var(--red) }
+.ai-working { display: flex; align-items: center; gap: .55rem; font-size: .74rem; color: var(--dim) }
+.ai-spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--border2); border-top-color: var(--accent); animation: ai-rot .8s linear infinite; flex-shrink: 0 }
+@keyframes ai-rot { to { transform: rotate(360deg) } }
+.ai-out { font-size: .8rem; line-height: 1.62; overflow-wrap: anywhere }
+.ai-out h1, .ai-out h2 { font-size: .95rem; margin: 1.1rem 0 .4rem; padding-bottom: .25rem; border-bottom: 1px solid var(--border) }
+.ai-out h3 { font-size: .84rem; margin: .9rem 0 .3rem }
+.ai-out > :first-child { margin-top: 0 }
+.ai-out table { display: block; overflow-x: auto; font-size: .7rem }
+.ai-out pre { font-size: .7rem; max-height: 420px }
+.ai-out code { font-size: .72rem }
+.ai-actions { display: flex; gap: .35rem; flex-wrap: wrap; padding-top: .2rem; border-top: 1px solid var(--border); margin-top: .2rem; padding-top: .7rem }
+
+/* History */
+.ai-hist { display: flex; flex-direction: column; gap: .3rem }
+.ai-hist-item {
+  text-align: left; width: 100%; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: .5rem .7rem; cursor: pointer; font: inherit; color: var(--text);
+  display: flex; flex-direction: column; gap: .2rem
+}
+.ai-hist-item:hover { border-color: var(--border2) }
+.ai-hist-top { display: flex; align-items: center; gap: .45rem }
+.ai-hist-top b { font-size: .74rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ai-hist-ex { font-size: .66rem; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.ai-empty { color: var(--muted); font-size: .76rem; line-height: 1.6; padding: 1.2rem .4rem; text-align: center }
+
+/* ── Guide checklist ── */
+#guide-pop {
+  position: fixed; top: calc(var(--hdr-h, 46px) + 8px); right: 12px; z-index: 8700;
+  width: min(380px, calc(100vw - 24px)); background: var(--surf); border: 1px solid var(--border2);
+  border-radius: 12px; box-shadow: 0 18px 48px rgba(0, 0, 0, .5); display: none; flex-direction: column;
+  max-height: calc(100vh - var(--hdr-h, 46px) - 24px); overflow: hidden
+}
+#guide-pop.open { display: flex }
+.guide-head { display: flex; align-items: center; gap: .5rem; padding: .75rem .9rem .5rem }
+.guide-head b { font-size: .84rem; flex: 1 }
+.guide-bar { height: 4px; background: var(--surf3); border-radius: 2px; margin: 0 .9rem .5rem; overflow: hidden }
+.guide-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width .3s }
+.guide-list { overflow-y: auto; padding: 0 .5rem .5rem }
+.guide-step { display: flex; gap: .6rem; padding: .45rem .4rem; border-radius: 7px; align-items: flex-start }
+.guide-step:hover { background: var(--surf2) }
+.guide-check {
+  width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border2); flex-shrink: 0;
+  margin-top: .12rem; display: grid; place-items: center; font-size: .6rem; color: #fff
+}
+.guide-step.done .guide-check { background: var(--green); border-color: var(--green) }
+.guide-step.done .guide-t { color: var(--muted); text-decoration: line-through }
+.guide-t { font-size: .76rem; font-weight: 600; line-height: 1.35 }
+.guide-h { font-size: .66rem; color: var(--muted); line-height: 1.5; margin-top: .1rem }
+.guide-tag { font-size: .54rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--border2); border-radius: 3px; padding: 0 .28rem; margin-left: .35rem; vertical-align: 1px }
+.guide-foot { display: flex; gap: .4rem; padding: .55rem .9rem .75rem; border-top: 1px solid var(--border) }
+
+/* ── Tour ── */
+#tour-ov { position: fixed; inset: 0; z-index: 9000; display: none }
+#tour-ov.open { display: block }
+#tour-hole {
+  position: fixed; border-radius: 9px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(2, 4, 10, .72), 0 0 0 2px var(--accent), 0 0 24px rgba(var(--accent-rgb), .5);
+  transition: top .25s, left .25s, width .25s, height .25s
+}
+#tour-card {
+  position: fixed; width: min(360px, calc(100vw - 24px)); background: var(--surf);
+  border: 1px solid var(--border2); border-radius: 12px; padding: 1rem 1.1rem .85rem;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .6); transition: top .25s, left .25s
+}
+#tour-card .tour-n { font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700 }
+#tour-card h3 { font-size: .98rem; margin: .3rem 0 .4rem; line-height: 1.3 }
+#tour-card p { font-size: .78rem; line-height: 1.6; color: var(--dim); margin: 0 0 .5rem }
+#tour-card p b { color: var(--text); font-weight: 600 }
+.tour-foot { display: flex; align-items: center; gap: .4rem; margin-top: .7rem }
+.tour-dots { display: flex; gap: .25rem; flex: 1 }
+.tour-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--border2) }
+.tour-dots i.on { background: var(--accent) }
+
+@media (max-width: 560px) {
+  #ai-drawer { width: 100vw }
+  .ai-using { display: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ai-drawer, #tour-hole, #tour-card { transition: none }
+}

@@ -88,3 +88,23 @@ CREATE TABLE IF NOT EXISTS blog_posts (
     data          JSONB       NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS blog_posts_pub ON blog_posts (is_published, published_at DESC);
+
+-- AI assistant. llm_configs.owner is a user id or '__instance__' (the instance
+-- default); provider keys inside data are encrypted by the application.
+CREATE TABLE IF NOT EXISTS llm_configs (
+    owner TEXT PRIMARY KEY,
+    data  JSONB NOT NULL DEFAULT '{}'
+);
+
+-- One row per agent run: the question, the evidence scope and the model's
+-- answer, so an analysis is kept after the first run instead of being redone.
+CREATE TABLE IF NOT EXISTS llm_runs (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    case_id    TEXT,
+    agent      TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    data       JSONB NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS llm_runs_user_idx ON llm_runs(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS llm_runs_case_idx ON llm_runs(case_id);

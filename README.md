@@ -20,7 +20,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -34,6 +34,7 @@ with a small query language and organised into cases, reports and alerts.
 - [Deploying on a VPS](#deploying-on-a-vps)
 - [Local development](#local-development)
 - [Updating](#updating)
+- [AI assistant](#ai-assistant)
 - [Integrations (OpenCTI, MISP, SIEM, scripts)](#integrations-opencti-misp-siem-scripts)
 - [Query language](#query-language)
 - [Security](#security)
@@ -50,6 +51,7 @@ with a small query language and organised into cases, reports and alerts.
 | Extraction | EFI: 65 IOC patterns (credentials, wallets, messaging handles, paste sites, tunnels). EFA: static analysis of APK, IPA, PE, ELF, PDF, Office, scripts; radare2 and Ghidra decompilation; Detect-It-Easy; JADX |
 | Dynamic | Network-traffic capture in a sandboxed browser where cross-origin requests are recorded and blocked |
 | Workflow | Folders, cases, team-shared CTI reports with markdown and STIX export, relationship graph, dashboard, alert rules with email notifications, public blog |
+| AI assistant | Optional agents that investigate a case, triage a result, reverse a file, read the graph, draft the report and write detections, on Claude, OpenAI or a self-hosted model. Every answer is stored |
 | Feeds | Public result feed with pHash similarity search, authenticated team feed, optional nightly import of OpenPhish, URLhaus, ThreatFox, PhishStats, ransomware.live and more |
 | Access | Local accounts with invite codes, OpenID Connect single sign-on, admin console with logs, account management (create, rename, reset passwords, roles), changelog and system info |
 
@@ -129,6 +131,7 @@ Everything is configured through `.env`. The complete, commented list lives in
 | `HUNTER_ALLOW_PRIVATE_TARGETS` | Keep `false`; `true` disables the SSRF guard |
 | `HUNTER_HIG_ENABLED`, `HUNTER_TOR_ENABLED` | Host probes and Tor inside the container |
 | `HUNTER_FEED_INGEST` | Nightly import of public threat feeds |
+| `HUNTER_LLM_*` | AI assistant: provider, key, model, see [AI assistant](#ai-assistant) |
 | `APP_CPUS`, `APP_MEMORY` | Container resource limits |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Outbound proxy for the build and the containers (optional) |
 
@@ -360,6 +363,103 @@ schemes for client generators. Request and response shapes are the pydantic
 models in `app/models.py`. Rate limits apply per client IP (120 requests per
 minute, 20 per minute on `/auth/*`).
 
+## AI assistant
+
+The assistant is optional. It runs agents over the evidence the platform has
+already collected and stored; it never scans anything itself. Each agent has
+the profile of a senior threat intelligence analyst and one job:
+
+| Agent | Works on | What it does |
+|---|---|---|
+| Investigate case | case | Reads every result, ranks the clues, states hypotheses with confidence and lists the next pivots |
+| Triage result | result | Verdict on one domain or IP with the evidence behind it |
+| Reverse file | analysed file | Walks strings, headers and decompiled functions (radare2, JADX) and reports behaviour, configuration and indicators |
+| Read the graph | case graph | Clusters, hubs, bridges and outliers of the relationship graph |
+| Draft report | publication | Publication-ready sections you insert into the editor |
+| Write detections | case, result, file | YARA, Sigma, Suricata rules and hunting queries |
+| Explain | anything | Explains the selected item or answers a question about it |
+
+Use the **Assistant** button in the header, or the **AI** button on a case, a
+result card, an analysed file, the graph, a graph node and the publication
+editor. Runs execute in the background and are stored with their question,
+steps, answer, model and token counts, so they can be reopened under
+**Saved runs**, added to the publication or downloaded.
+
+### Connecting a model
+
+Two ways, which can be combined:
+
+- **Team key** (administrator): admin console, **Assistant** tab, or
+  `HUNTER_LLM_PROVIDER`, `HUNTER_LLM_API_KEY`, `HUNTER_LLM_MODEL` in `.env`.
+  Every account uses it.
+- **Personal key** (any analyst): Assistant, **Settings**. It overrides the
+  team key for that account. Disable with `HUNTER_LLM_ALLOW_USER_KEYS=false`.
+
+Supported providers: `anthropic` (Claude, default model `claude-opus-5-5`),
+`openai`, and `openai_compatible` for any server that speaks the OpenAI chat
+completions API (Ollama, vLLM, LM Studio, OpenRouter, Mistral). A custom
+endpoint can only be configured by an administrator:
+
+```bash
+HUNTER_LLM_PROVIDER=openai_compatible
+HUNTER_LLM_BASE_URL=http://ollama:11434/v1
+HUNTER_LLM_MODEL=llama3.3
+```
+
+Provider keys are encrypted at rest with a key derived from
+`HUNTER_JWT_SECRET` and are never returned by the API. Changing that secret
+makes stored keys unreadable: enter them again.
+
+### What is sent to the provider
+
+Nothing leaves the server until someone starts a run. A run sends a bounded
+digest of the selected evidence: targets, DNS, WHOIS, headers, certificates,
+file strings, decompiled code, extracted indicators and the report notes.
+Screenshots and raw file bytes are never sent. To keep evidence in house,
+point the assistant at a model you host, or set `HUNTER_LLM_ENABLED=false`.
+
+Scanned content is written by the people under investigation, so agents
+receive it as marked, untrusted evidence, can only call read-only tools over
+the results of the account that started the run, and their answers are
+rendered as sanitised markdown.
+
+### Custom agents
+
+An agent is a markdown file: front matter, then the system prompt. Built-in
+profiles are in [`app/llm/agents/`](app/llm/agents); `AGENTS.md` there is the
+analyst profile shared by all of them. Add your own, or override a built-in by
+name, with a file in `<data dir>/agents/` (the `/data` volume):
+
+```markdown
+---
+name: brand-abuse
+label: Brand abuse review
+description: Checks a result against our brand-abuse takedown criteria.
+scopes: result, case
+tools: get_result_section, query_results
+---
+You review phishing infrastructure that imitates our brand. Decide whether
+the evidence meets the registrar takedown criteria and list what is missing.
+```
+
+`scopes` is any of `case`, `result`, `file`, `graph`, `report`, `node`;
+`tools` is `all`, `none` or a list of `list_results`, `get_result_section`,
+`query_results`, `get_file_analysis`, `list_functions`, `get_function`,
+`search_strings`, `get_java_class`. Files are picked up without a restart.
+
+### From the API
+
+```bash
+# start an agent on a case, then read the stored answer
+RUN=$(curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"agent":"case-investigator","scope":{"type":"case","case_id":"'$CASE'"}}' \
+  $BASE/api/v1/llm/runs | jq -r .id)
+curl -s -H "Authorization: Bearer $KEY" $BASE/api/v1/llm/runs/$RUN | jq -r '.status, .output_md'
+```
+
+A run answers `202` with status `running`; poll until the status is `done`,
+`error` or `refused`. `GET /api/v1/llm/agents` lists the available agents.
+
 ## Integrations (OpenCTI, MISP, SIEM, scripts)
 
 Every case can be exported as a flat indicator set. One endpoint, four formats:
@@ -477,6 +577,14 @@ Releases follow [Semantic Versioning](https://semver.org/). The version is
 declared once in `pyproject.toml`, exposed at `/health`, shown in the admin
 console and tagged as `vX.Y.Z` in git. Full history: [CHANGELOG.md](CHANGELOG.md),
 also available in the admin console.
+
+### 1.1.0 (2026-12-12)
+
+- AI assistant: seven analyst agents (case investigation, triage, file
+  reversing, graph reading, report drafting, detections, explain) on Claude,
+  OpenAI or a self-hosted model, with stored runs and an API.
+- Agent profiles as markdown files, extensible from the data volume.
+- First-run tour and setup checklist; admin console Assistant tab.
 
 ### 1.0.0 (2026-10-17)
 

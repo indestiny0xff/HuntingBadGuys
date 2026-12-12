@@ -85,7 +85,18 @@ def _csp(production: bool) -> str:
     return "; ".join(directives)
 
 
-_NOCACHE = ("/auth/", "/analyse/", "/query", "/store", "/alerts", "/cases", "/admin", "/feed/")
+_NOCACHE = (
+    "/auth/",
+    "/analyse/",
+    "/query",
+    "/store",
+    "/alerts",
+    "/cases",
+    "/admin",
+    "/feed/",
+    "/llm",
+    "/onboarding",
+)
 # Cheap, authenticated status polls: the UI polls one per scanned IP every few
 # seconds, which would otherwise trip the per-IP limit on large batches.
 _RATE_LIMIT_EXEMPT = frozenset({("GET", "/analyse/ip/hig"), ("GET", "/health")})

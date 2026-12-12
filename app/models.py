@@ -426,6 +426,36 @@ class AlertNotification(BaseModel):
     results: list[dict] = []
 
 
+# ── AI assistant ─────────────────────────────────────────────────────────────
+
+
+class LLMScope(BaseModel):
+    """What an agent run looks at."""
+
+    type: str = Field(pattern="^(case|result|file|graph|report|node)$")
+    case_id: str | None = Field(default=None, max_length=64)
+    result_id: str | None = Field(default=None, max_length=64)
+    path: str | None = Field(default=None, max_length=2048)  # analysed file
+    sub_path: str | None = Field(default=None, max_length=2048)  # native lib inside an APK
+    node: dict[str, Any] | None = None  # graph node the user clicked
+    selection: str | None = Field(default=None, max_length=20000)  # highlighted text
+
+
+class LLMRunCreate(BaseModel):
+    agent: str = Field(min_length=2, max_length=50)
+    scope: LLMScope
+    question: str = Field(default="", max_length=4000)
+
+
+class LLMSettingsUpdate(BaseModel):
+    provider: str = Field(max_length=40)
+    model: str = Field(default="", max_length=120)
+    base_url: str = Field(default="", max_length=300)
+    effort: str = Field(default="high", max_length=10)
+    # None keeps the stored key; an empty string clears it.
+    api_key: str | None = Field(default=None, max_length=400)
+
+
 # ── Request models ────────────────────────────────────────────────────────────
 
 

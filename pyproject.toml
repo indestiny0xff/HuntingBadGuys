@@ -1,6 +1,6 @@
 [project]
 name = "hunting-bad-guys"
-version = "1.0.0"
+version = "1.1.0"
 description = "Self-hosted threat intelligence platform for investigating suspicious domains and IP addresses."
 readme = "README.md"
 license = "MIT"
@@ -44,6 +44,7 @@ dependencies = [
     # Authentication (passwords, session cookies, OIDC ID tokens)
     "bcrypt>=4.2,<6",
     "pyjwt[crypto]>=2.10,<3",
+    "anthropic>=1,<2",
 ]
 
 [dependency-groups]

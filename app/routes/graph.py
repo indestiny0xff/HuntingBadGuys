@@ -17,22 +17,13 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("/cases/{case_id}/graph")
-async def case_graph(
-    case_id: str,
-    current_user: UserInDB = Depends(get_current_user),
-) -> JSONResponse:
-    """Return vis.js-ready nodes + edges + node metadata for all results in a case.
+def build_case_graph(results: list[dict]) -> dict:
+    """vis.js-ready nodes + edges + node metadata for a set of results.
 
     Cross-result connections are implicit: shared IP / NS / registrar / cert nodes
     are the same object in the graph, so two domains that resolve to the same IP
     are automatically linked through it.
     """
-    store = _store_for(current_user.id)
-    results = [r for r in store.values() if r.get("case_id") == case_id]
-    if not results:
-        raise HTTPException(status_code=404, detail="No results found for this case")
-
     nodes: dict[str, dict] = {}  # nid → node dict
     edges: list[dict] = []
     edge_set: set[tuple] = set()
@@ -349,11 +340,22 @@ async def case_graph(
                     _node(ptr_nid, hostname[:28], "ptr", {"PTR": hostname, "IP": target})
                     _edge(ip_nid, ptr_nid, "PTR", dashes=True)
 
-    return JSONResponse(
-        {
-            "nodes": list(nodes.values()),
-            "edges": edges,
-            "node_meta": node_meta,
-            "result_count": len(results),
-        }
-    )
+    return {
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "node_meta": node_meta,
+        "result_count": len(results),
+    }
+
+
+@router.get("/cases/{case_id}/graph")
+async def case_graph(
+    case_id: str,
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """Relationship graph for all of the caller's results in a case."""
+    store = _store_for(current_user.id)
+    results = [r for r in store.values() if r.get("case_id") == case_id]
+    if not results:
+        raise HTTPException(status_code=404, detail="No results found for this case")
+    return JSONResponse(build_case_graph(results))

@@ -137,6 +137,30 @@ class Settings(BaseSettings):
     feed_ingest: bool = False
     feed_ingest_feeds: str = "openphish urlhaus threatfox"
 
+    # ── AI assistant (optional) ────────────────────────────────────────────────
+    # Master switch. When false the assistant is hidden and every /llm route
+    # answers 403.
+    llm_enabled: bool = True
+    # Instance default used by every account that has not saved its own key.
+    # Provider: "anthropic", "openai" or "openai_compatible" (Ollama, vLLM,
+    # LM Studio, OpenRouter, Mistral, ...). Leave the key empty to let each
+    # analyst bring their own in the app (Assistant, Settings).
+    llm_provider: str = "anthropic"
+    llm_api_key: str = ""
+    llm_model: str = ""
+    # Only for "openai_compatible" (or a proxy in front of the other two).
+    llm_base_url: str = ""
+    # Reasoning effort for providers that support it: low, medium, high, xhigh, max.
+    llm_effort: str = "high"
+    # Let accounts save a personal provider key that overrides the instance default.
+    llm_allow_user_keys: bool = True
+    # Upper bound, in characters, of the evidence digest sent with one request.
+    llm_max_context_chars: int = 180_000
+    # Tool-use rounds one agent run may take before it has to conclude.
+    llm_max_steps: int = 12
+    # Simultaneous runs per account.
+    llm_max_concurrent_runs: int = 3
+
     # ── Derived helpers ────────────────────────────────────────────────────────
     @property
     def cookie_secure(self) -> bool:

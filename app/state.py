@@ -17,6 +17,8 @@ _user_alerts: dict[str, dict[str, AlertRule]] = {}
 _user_cases: dict[str, dict[str, Case]] = {}
 _user_folders: dict[str, dict[str, Folder]] = {}
 _user_notifications: dict[str, list[AlertNotification]] = {}
+# Assistant runs: uid -> run id -> run record (plain dicts, newest appended last).
+_user_llm_runs: dict[str, dict[str, dict[str, Any]]] = {}
 
 
 def _store_for(uid: str) -> dict[str, Any]:
@@ -41,3 +43,7 @@ def _folders_for(uid: str) -> dict[str, Folder]:
 
 def _notifications_for(uid: str) -> list[AlertNotification]:
     return _user_notifications.setdefault(uid, [])
+
+
+def _llm_runs_for(uid: str) -> dict[str, dict[str, Any]]:
+    return _user_llm_runs.setdefault(uid, {})

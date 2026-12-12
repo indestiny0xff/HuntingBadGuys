@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import logging
 import pathlib
+import re
 import time
 
 from fastapi import APIRouter, HTTPException
@@ -229,6 +230,26 @@ async def features_page():
 
 
 # ── Static assets ─────────────────────────────────────────────────────────────
+
+_ASSET_RE = re.compile(r"^[a-z0-9_-]{1,40}\.(js|css)$")
+_ASSET_TYPES = {"js": "text/javascript", "css": "text/css"}
+
+
+@router.get("/static/{name}", include_in_schema=False)
+async def static_asset(name: str):
+    """First-party scripts and stylesheets from ``static/``. The name is
+    matched against a strict pattern, so nothing outside that directory (and
+    none of the HTML templates) can be read through this route."""
+    if not _ASSET_RE.match(name):
+        raise HTTPException(status_code=404, detail="Not found")
+    path = STATIC_DIR / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(
+        path,
+        media_type=_ASSET_TYPES[name.rsplit(".", 1)[1]],
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @router.get("/query_domain.png", include_in_schema=False)

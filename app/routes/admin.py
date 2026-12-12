@@ -31,6 +31,8 @@ from ..auth import (
     require_admin,
 )
 from ..config import settings
+from ..llm import config as llm_config
+from ..llm import runner as llm_runner
 from ..logbuffer import log_buffer
 from ..models import AdminUserCreate, AdminUserUpdate, UserInDB
 from ..services import blog_svc
@@ -219,6 +221,8 @@ async def admin_delete_user(
     _user_cases.pop(user_id, None)
     _save_users()
     await apikeys.revoke_all(user_id)
+    await llm_runner.drop_user(user_id)
+    await llm_config.delete(user_id)
     asyncio.create_task(_db_module.get_db().soft_delete_user(user_id))
     log.info("[admin:%s] deleted account: %s", current_admin.username, user.username)
     return {"status": "ok"}

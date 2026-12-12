@@ -23,7 +23,10 @@ _DESCRIPTION = """Authenticate with an API key created in the app (user menu, AP
     Authorization: Bearer hbg_...    or    X-API-Key: hbg_...
 
 Every endpoint below is also reachable without the `/api/v1` prefix by the web app
-with a session cookie."""
+with a session cookie.
+
+The assistant is scriptable too: `POST /api/v1/llm/runs` starts an agent on a
+case, a result or a file and `GET /api/v1/llm/runs/{id}` returns the stored answer."""
 
 
 def build_schema(app) -> dict:
