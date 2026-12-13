@@ -96,6 +96,9 @@ _NOCACHE = (
     "/feed/",
     "/llm",
     "/onboarding",
+    "/teams",
+    "/reviews",
+    "/coworking",
 )
 # Cheap, authenticated status polls: the UI polls one per scanned IP every few
 # seconds, which would otherwise trip the per-IP limit on large batches.

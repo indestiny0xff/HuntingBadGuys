@@ -137,6 +137,23 @@ class Settings(BaseSettings):
     feed_ingest: bool = False
     feed_ingest_feeds: str = "openphish urlhaus threatfox"
 
+    # ── Teams and roles ────────────────────────────────────────────────────────
+    # Personal role of an account that has none assigned: what it may do with
+    # its own cases. "lead" keeps every capability (the behaviour before roles
+    # existed); "analyst" removes publishing, "viewer" makes new accounts
+    # read-only until an administrator raises them.
+    iam_default_role: str = "lead"
+    # false: a report follows its case, so only the owner and the members of
+    # the case's team can open, edit, export or publish it. true restores the
+    # behaviour of releases before teams existed: any signed-in user can reach
+    # any case report.
+    iam_shared_reports: bool = False
+
+    # true: a report can only be published after a review was requested and
+    # every reviewer approved it. false: a review is optional, but once one is
+    # requested it has to be approved before publishing.
+    review_required: bool = False
+
     # ── AI assistant (optional) ────────────────────────────────────────────────
     # Master switch. When false the assistant is hidden and every /llm route
     # answers 403.
@@ -182,6 +199,8 @@ class Settings(BaseSettings):
     def _validate(self) -> Settings:
         if self.theme not in THEMES:
             raise ValueError(f"HUNTER_THEME must be one of {', '.join(THEMES)}")
+        if self.iam_default_role not in ("viewer", "analyst", "lead"):
+            raise ValueError("HUNTER_IAM_DEFAULT_ROLE must be viewer, analyst or lead")
         self.public_url = self.public_url.rstrip("/")
         if self.production and len(self.jwt_secret) < 32:
             raise ValueError("HUNTER_JWT_SECRET must be set (32+ characters) in production")

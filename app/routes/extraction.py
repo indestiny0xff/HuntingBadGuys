@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi import Query as QParam
 from fastapi.responses import JSONResponse
 
+from .. import blobs, iam, repo
 from .. import db as _db_module
 from ..auth import get_current_user
 from ..browser import ensure_browser
@@ -22,6 +23,17 @@ from ..state import (
 
 log = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _case_pairs(user: UserInDB, case_id: str) -> list[tuple[str, str]]:
+    """(owner, result id) of every result a case-wide run covers: the whole
+    case when it exists and the caller may run analyses on it, else the
+    caller's own results carrying that case id."""
+    if repo.find_case(case_id)[1] is not None:
+        iam.authorize_case(user, None, case_id, "scan.run")
+        return [(uid, str(r.get("_id"))) for uid, r in repo.case_results(case_id)]
+    iam.require_personal(user, None, "scan.run")
+    return [(user.id, str(r.get("_id"))) for r in repo.own_results(user.id, case_id)]
 
 
 def _proxy_for(result: dict) -> str | None:
@@ -156,10 +168,8 @@ async def run_efi(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Extract IOCs from a result's files. Optional `path` param limits to one file."""
-    result = await _run_efi_on_result(current_user.id, result_id, path)
-    if result is None:
-        raise HTTPException(status_code=404, detail="Result not found")
-    return JSONResponse(result)
+    owner, _ = iam.authorize_result(current_user, None, result_id, "scan.run")
+    return JSONResponse(await _run_efi_on_result(owner, result_id, path))
 
 
 @router.post("/cases/{case_id}/efi")
@@ -168,12 +178,11 @@ async def run_case_efi(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Run EFI extraction for every result in a case."""
-    store = _store_for(current_user.id)
-    result_ids = [rid for rid, r in store.items() if r.get("case_id") == case_id]
-    if not result_ids:
+    pairs = _case_pairs(current_user, case_id)
+    if not pairs:
         raise HTTPException(status_code=404, detail="No results found for this case")
-    await asyncio.gather(*[_run_efi_on_result(current_user.id, rid) for rid in result_ids])
-    return JSONResponse({"status": "ok", "processed": len(result_ids)})
+    await asyncio.gather(*[_run_efi_on_result(uid, rid) for uid, rid in pairs])
+    return JSONResponse({"status": "ok", "processed": len(pairs)})
 
 
 @router.delete("/results/{result_id}/efi/{category}")
@@ -184,13 +193,10 @@ async def delete_efi_item(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Remove a single value from an EFI category."""
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
+    owner, r = iam.authorize_result(current_user, None, result_id, "case.write")
     efi = efi_svc.delete_item(r.get("efi") or {}, category, value)
     r["efi"] = efi
-    asyncio.create_task(_db_module.get_db().patch_result(current_user.id, result_id, {"efi": efi}))
+    asyncio.create_task(_db_module.get_db().patch_result(owner, result_id, {"efi": efi}))
     return JSONResponse(efi)
 
 
@@ -204,10 +210,7 @@ async def get_file_content(
     Use path='/' to fetch the domain's main page HTML."""
     import httpx as _httpx
 
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
+    owner, r = iam.authorize_result(current_user, None, result_id, "case.view")
     if path == "/":
         url = r.get("final_url") or (f"https://{r['target']}" if r.get("target") else None)
     else:
@@ -327,21 +330,37 @@ async def _run_efa_on_result(uid: str, result_id: str, path_filter: str | None =
     results = await asyncio.gather(*[_do(f) for f in to_analyse])
     new_entries = [res for res in results if res is not None]
 
-    # If path_filter: replace existing entry for that path
-    if path_filter:
-        efa = [e for e in existing_efa if e.get("path") != path_filter] + new_entries
-    else:
-        efa = existing_efa + new_entries
-
-    r["efa"] = efa
-    asyncio.create_task(_db_module.get_db().patch_result(uid, result_id, {"efa": efa}))
+    # Full entries (hex dump, strings, content, ...) go to the blob store; the
+    # result keeps a lean summary of each file so it stays small in memory.
+    keep = (
+        [e for e in existing_efa if e.get("path") != path_filter] if path_filter else existing_efa
+    )
+    lean_new = [await blobs.put(result_id, entry) for entry in new_entries]
+    r["efa"] = keep + lean_new
+    asyncio.create_task(_db_module.get_db().patch_result(uid, result_id, {"efa": r["efa"]}))
     log.info(
-        "[%s] EFA done for %s — %d files analysed",
+        "[%s] EFA done for %s: %d files analysed",
         uid,
         r.get("target", result_id),
         len(new_entries),
     )
-    return efa
+    # The caller gets the files just analysed in full; earlier ones as summaries.
+    return keep + new_entries
+
+
+async def _full_entry(r: dict, result_id: str, path: str) -> dict:
+    """Full analysis of one file of a result (404 when it was never analysed)."""
+    lean = next((x for x in r.get("efa") or [] if x.get("path") == path), None)
+    if not lean:
+        raise HTTPException(status_code=404, detail="EFA entry not found for that path")
+    return await blobs.full_entry(result_id, lean)
+
+
+async def _store_entry(owner: str, r: dict, result_id: str, entry: dict) -> None:
+    """Save a changed full entry and refresh its summary inside the result."""
+    lean = await blobs.put(result_id, entry)
+    r["efa"] = [lean if x.get("path") == entry.get("path") else x for x in r.get("efa") or []]
+    asyncio.create_task(_db_module.get_db().patch_result(owner, result_id, {"efa": r["efa"]}))
 
 
 # ── EFA endpoints ─────────────────────────────────────────────────────────────
@@ -354,8 +373,21 @@ async def run_efa(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Run static file analysis on a result's crawled files."""
-    efa = await _run_efa_on_result(current_user.id, result_id, path)
-    return JSONResponse(efa)
+    owner, _ = iam.authorize_result(current_user, None, result_id, "scan.run")
+    return JSONResponse(await _run_efa_on_result(owner, result_id, path))
+
+
+@router.get("/results/{result_id}/efa-entry")
+async def get_efa_entry(
+    result_id: str,
+    path: str = QParam(...),
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """Full analysis of one file: content, strings, hex dump, disassembly. A
+    result only carries a summary of each analysed file; the app calls this
+    when a file is opened."""
+    owner, r = iam.authorize_result(current_user, None, result_id, "case.view")
+    return JSONResponse(await _full_entry(r, result_id, path))
 
 
 @router.post("/cases/{case_id}/efa")
@@ -364,12 +396,11 @@ async def run_case_efa(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Run EFA for every result in a case."""
-    store = _store_for(current_user.id)
-    result_ids = [rid for rid, r in store.items() if r.get("case_id") == case_id]
-    if not result_ids:
+    pairs = _case_pairs(current_user, case_id)
+    if not pairs:
         raise HTTPException(status_code=404, detail="No results found for this case")
-    await asyncio.gather(*[_run_efa_on_result(current_user.id, rid) for rid in result_ids])
-    return JSONResponse({"status": "ok", "processed": len(result_ids)})
+    await asyncio.gather(*[_run_efa_on_result(uid, rid) for uid, rid in pairs])
+    return JSONResponse({"status": "ok", "processed": len(pairs)})
 
 
 @router.delete("/results/{result_id}/efa")
@@ -379,13 +410,11 @@ async def delete_efa_entry(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Remove EFA analysis for a specific file path."""
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
+    owner, r = iam.authorize_result(current_user, None, result_id, "case.write")
     efa = [e for e in (r.get("efa") or []) if e.get("path") != path]
     r["efa"] = efa
-    asyncio.create_task(_db_module.get_db().patch_result(current_user.id, result_id, {"efa": efa}))
+    await blobs.delete(result_id, path)
+    asyncio.create_task(_db_module.get_db().patch_result(owner, result_id, {"efa": efa}))
     return JSONResponse({"status": "ok"})
 
 
@@ -398,20 +427,14 @@ async def run_efa_disasm(
     """Run radare2 disassembly + decompilation on a binary EFA entry."""
     from ..services import disasm_svc
 
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
-    efa: list = r.get("efa") or []
-    entry = next((e for e in efa if e.get("path") == path), None)
-    if not entry:
-        raise HTTPException(status_code=404, detail="EFA entry not found for that path")
+    owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
+    entry = await _full_entry(r, result_id, path)
     hex_dump = entry.get("hex_dump", "")
     if not hex_dump:
         raise HTTPException(status_code=400, detail="No binary hex data available for disassembly")
     result = await disasm_svc.analyse(hex_dump, entry.get("file_type", "binary"))
     entry["disasm"] = result
-    asyncio.create_task(_db_module.get_db().patch_result(current_user.id, result_id, {"efa": efa}))
+    await _store_entry(owner, r, result_id, entry)
     return JSONResponse(result)
 
 
@@ -424,20 +447,14 @@ async def run_efa_die(
     """Run diec binary identification on an EFA entry."""
     from ..services import disasm_svc
 
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
-    efa: list = r.get("efa") or []
-    entry = next((e for e in efa if e.get("path") == path), None)
-    if not entry:
-        raise HTTPException(status_code=404, detail="EFA entry not found for that path")
+    owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
+    entry = await _full_entry(r, result_id, path)
     hex_dump = entry.get("hex_dump", "")
     if not hex_dump:
         raise HTTPException(status_code=400, detail="No binary data available")
     result = await disasm_svc.analyse_die(hex_dump)
     entry["die"] = result
-    asyncio.create_task(_db_module.get_db().patch_result(current_user.id, result_id, {"efa": efa}))
+    await _store_entry(owner, r, result_id, entry)
     return JSONResponse(result)
 
 
@@ -454,14 +471,8 @@ async def run_apk_so_disasm(
     """Run radare2 + r2ghidra on a .so extracted from an APK EFA entry."""
     from ..services import disasm_svc
 
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
-    efa: list = r.get("efa") or []
-    entry = next((e for e in efa if e.get("path") == path), None)
-    if not entry:
-        raise HTTPException(status_code=404, detail="EFA entry not found for that path")
+    owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
+    entry = await _full_entry(r, result_id, path)
     so_files: list = (entry.get("apk") or {}).get("so_files") or []
     so_entry = next((s for s in so_files if s.get("path") == so_path), None)
     if not so_entry:
@@ -471,7 +482,7 @@ async def run_apk_so_disasm(
         raise HTTPException(status_code=400, detail="No hex data available for this .so")
     result = await disasm_svc.analyse(hex_dump, "elf")
     so_entry["disasm"] = result
-    asyncio.create_task(_db_module.get_db().patch_result(current_user.id, result_id, {"efa": efa}))
+    await _store_entry(owner, r, result_id, entry)
     log.info(
         "[%s] APK so-disasm: %s → %s (%d fn)",
         current_user.username,
@@ -494,21 +505,15 @@ async def run_ipa_disasm(
     """Run radare2 + r2ghidra on the main binary extracted from an IPA EFA entry."""
     from ..services import disasm_svc
 
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
-    efa: list = r.get("efa") or []
-    entry = next((e for e in efa if e.get("path") == path), None)
-    if not entry:
-        raise HTTPException(status_code=404, detail="EFA entry not found for that path")
+    owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
+    entry = await _full_entry(r, result_id, path)
     main_bin = (entry.get("ipa") or {}).get("main_binary") or {}
     hex_dump = main_bin.get("hex_dump", "")
     if not hex_dump:
         raise HTTPException(status_code=400, detail="No main binary hex data available")
     result = await disasm_svc.analyse(hex_dump, "binary")
     main_bin["disasm"] = result
-    asyncio.create_task(_db_module.get_db().patch_result(current_user.id, result_id, {"efa": efa}))
+    await _store_entry(owner, r, result_id, entry)
     log.info(
         "[%s] IPA disasm: %s (%d fn)", current_user.username, path, len(result.get("functions", []))
     )
@@ -524,10 +529,7 @@ async def run_nt(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Run dynamic network traffic capture for a domain result."""
-    store = _store_for(current_user.id)
-    r = store.get(result_id)
-    if not r:
-        raise HTTPException(status_code=404, detail="Result not found")
+    owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
     if r.get("kind") != "domain":
         raise HTTPException(
             status_code=400, detail="NT capture is only available for domain results"
@@ -543,8 +545,6 @@ async def run_nt(
     tor_proxy = _proxy_for(r)
     nt_data = await nt_svc.capture(browser, url, proxy=tor_proxy)
     r["nt"] = nt_data or {}
-    asyncio.create_task(
-        _db_module.get_db().patch_result(current_user.id, result_id, {"nt": r["nt"]})
-    )
+    asyncio.create_task(_db_module.get_db().patch_result(owner, result_id, {"nt": r["nt"]}))
     log.info("[%s] NT capture: %s", current_user.username, r.get("target", result_id))
     return JSONResponse(r["nt"])

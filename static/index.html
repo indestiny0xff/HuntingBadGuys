@@ -69,26 +69,27 @@
     }
 
     [data-theme="light"] {
-      --bg:      #f5f0e8;
-      --surf:    #fdf9f3;
-      --surf2:   #ede8de;
-      --surf3:   #e3ddd2;
-      --border:  #d3ccc0;
-      --border2: #bfb8ac;
-      --text:    #1c1814;
-      --muted:   #7d7062;
-      --dim:     #4f4338;
-      --shadow-sm: 0 1px 3px rgba(0,0,0,.1), 0 1px 2px rgba(0,0,0,.08);
-      --shadow-md: 0 4px 16px rgba(0,0,0,.12), 0 2px 6px rgba(0,0,0,.08);
+      /* Plain white, neutral greys: the accent theme supplies the only colour. */
+      --bg:      #ffffff;
+      --surf:    #ffffff;
+      --surf2:   #f4f5f7;
+      --surf3:   #e9ebef;
+      --border:  #e2e5ea;
+      --border2: #cdd2da;
+      --text:    #0f172a;
+      --muted:   #6b7280;
+      --dim:     #475569;
+      --shadow-sm: 0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.08);
+      --shadow-md: 0 6px 20px rgba(15,23,42,.10), 0 2px 6px rgba(15,23,42,.06);
     }
 
     /* Light-mode overrides for hardcoded dark values */
     [data-theme="light"] header {
-      background: rgba(253,249,243,0.94);
+      background: rgba(255,255,255,0.94);
     }
 
     [data-theme="light"] header h1 {
-      background: linear-gradient(135deg, #1c1814, #56493e);
+      background: linear-gradient(135deg, #0f172a, #475569);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text
@@ -99,7 +100,7 @@
     }
 
     [data-theme="light"] .query-bar {
-      background: rgba(253,249,243,0.94);
+      background: rgba(255,255,255,0.94);
     }
 
     [data-theme="light"] summary:hover {
@@ -1506,12 +1507,12 @@
     .rpt-ac-item:hover,.rpt-ac-item.sel { background:rgba(var(--accent-rgb),.18) }
     .rpt-ac-item .tag { font-size:.55rem; color:var(--muted); text-transform:uppercase }
     .cti-banner { position:relative; border-radius:10px; padding:1.3rem 1.4rem; margin:0 0 1rem; overflow:hidden;
-      background:linear-gradient(120deg,rgba(var(--accent-rgb),.22),rgba(6,182,212,.14) 60%,rgba(16,185,129,.12));
-      border:1px solid rgba(var(--accent-rgb),.35) }
+      background:linear-gradient(120deg,rgba(var(--accent-rgb),.30),rgba(var(--accent-rgb),.10) 55%,rgba(var(--accent-rgb),.18));
+      border:1px solid rgba(var(--accent-rgb),.4) }
     .cti-banner::before { content:''; position:absolute; left:0; top:0; right:0; height:3px;
-      background:linear-gradient(90deg,var(--accent) 0%,#06b6d4 45%,#10b981 80%,var(--accent) 100%) }
+      background:linear-gradient(90deg,var(--accent) 0%,var(--accent2) 50%,var(--accent) 100%) }
     .cti-banner-logo { font-size:1.15rem; font-weight:800; letter-spacing:-.02em; color:var(--fg,#e6e9ef) }
-    .cti-banner-logo span { color:#a855f7 }
+    .cti-banner-logo span { color:var(--accent) }
     .cti-banner-tag { font-size:.7rem; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); margin-top:.25rem }
     #graph-container { flex: 1; display: flex; overflow: hidden; min-height: 0 }
     #graph-vis { flex: 1; min-height: 0; height: 100% }
@@ -1864,7 +1865,7 @@
     [data-theme="light"] .kbd-dim { color: var(--dim) }
     [data-theme="light"] .hex code { color: var(--accent2) }
     [data-theme="light"] .es-tips code { color: var(--dim) }
-    [data-theme="light"] .query-bar { background: rgba(253,249,243,.94) }
+    [data-theme="light"] .query-bar { background: rgba(255,255,255,.94) }
 
     /* ── Responsive ── */
     @media (max-width: 1100px) {
@@ -1997,6 +1998,10 @@
       <p class="api-help">Use a key with <code>Authorization: Bearer &lt;key&gt;</code> on <code>/api/v1/...</code>. Keys are shown once.</p>
       <div class="api-new">
         <input class="auth-input" id="api-key-name" type="text" placeholder="key name (e.g. SOAR integration)" maxlength="80"/>
+        <select class="auth-input" id="api-key-scope" style="max-width:150px" title="A read-only key can view and export but never scan, edit or delete">
+          <option value="full">Full access</option>
+          <option value="read">Read-only</option>
+        </select>
         <button class="auth-btn api-create" onclick="createApiKey()">Create key</button>
       </div>
       <div id="api-key-fresh" class="api-fresh hidden"></div>
@@ -2029,6 +2034,7 @@
       <div class="user-chip" id="user-chip" style="display:none">
         <span class="uc-av"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
         <strong id="user-chip-name"></strong>
+        <button class="btn btn-sm" id="btn-teams" onclick="HBGIAM.openTeams()" title="Your teams, their members and your role in each" style="display:none">Teams</button>
         <button class="btn btn-sm" onclick="toggleApiPanel()" title="Manage your API keys">API</button>
         <button class="btn btn-sm" onclick="doLogout()">Logout</button>
       </div>
@@ -2226,6 +2232,12 @@
         <label>Description <span style="color:var(--muted)">(optional)</span></label>
         <input type="text" id="case-desc-input" placeholder="Brief description…" />
       </div>
+      <div class="alert-field" style="display:none">
+        <label>Owner <span style="color:var(--muted)">(a team case is shared with the team's members)</span></label>
+        <select id="case-team-select" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:var(--font);font-size:.82rem;padding:.5rem .75rem;outline:none">
+          <option value="">Personal (only you)</option>
+        </select>
+      </div>
       <div id="case-modal-error" style="display:none;color:var(--red);font-size:.72rem"></div>
       <div class="alert-row" style="justify-content:flex-end;gap:.5rem;margin-top:.3rem">
         <button class="btn btn-sm" onclick="closeCaseModal()">Cancel</button>
@@ -2316,10 +2328,12 @@
       <button class="btn btn-sm" onclick="rptInsertGraph()" title="Render the case graph and embed it">Graph</button>
       <button class="ai-btn" onclick="HBGAI.openReport()" title="Draft report sections with an AI agent, then insert them at the cursor" style="padding:.3rem .55rem;font-size:.64rem">AI draft</button>
       <button class="btn btn-sm" onclick="saveReport()" style="background:rgba(16,185,129,.14);border-color:rgba(16,185,129,.34);color:#34d399">Save</button>
-      <button id="report-publish-btn" class="btn btn-sm" onclick="openPublishDialog()" style="background:rgba(var(--accent-rgb),.14);border-color:rgba(var(--accent-rgb),.34);color:#a855f7" title="Publish this report to the public blog (report, STIX &amp; graph become downloadable there)">Publish</button>
+      <button id="report-review-btn" class="btn btn-sm rv-btn" onclick="HBGIAM.openReview()" title="Ask reviewers to approve this report before it is published">Review</button>
+      <button id="report-publish-btn" class="btn btn-sm" data-perm-publish onclick="openPublishDialog()" style="background:rgba(var(--accent-rgb),.14);border-color:rgba(var(--accent-rgb),.34);color:var(--accent)" title="Publish this report to the public blog (report, STIX &amp; graph become downloadable there)">Publish</button>
       <button id="report-unpublish-btn" class="btn btn-sm" onclick="unpublishReport()" style="display:none;background:rgba(245,158,11,.14);border-color:rgba(245,158,11,.34);color:#f59e0b" title="Unpublish from the public blog">Unpublish</button>
       <button class="btn btn-sm" onclick="closeReport()">&#10005; Close</button>
     </div>
+    <div id="report-lock-banner" class="lock-banner" role="status" style="display:none"></div>
     <div class="report-split" style="flex:1;display:flex;min-height:0;overflow:hidden">
       <div style="flex:1;display:flex;flex-direction:column;border-right:1px solid var(--border);position:relative;min-width:0;min-height:0;overflow:hidden">
         <div style="flex-shrink:0;font-size:.6rem;color:var(--muted);padding:.25rem .6rem;border-bottom:1px solid var(--border)">Markdown - type <code>@</code> for entities &amp; file content · paste a screenshot to embed it</div>
@@ -2349,7 +2363,7 @@
       <div id="pub-error" style="display:none;color:var(--red);font-size:.7rem;margin-bottom:.5rem"></div>
       <div style="display:flex;justify-content:flex-end;gap:.5rem">
         <button class="btn btn-sm" onclick="document.getElementById('publish-modal').style.display='none'">Cancel</button>
-        <button class="btn btn-sm" onclick="doPublish(this)" style="background:rgba(var(--accent-rgb),.16);border-color:rgba(var(--accent-rgb),.4);color:#a855f7">Publish</button>
+        <button class="btn btn-sm" onclick="doPublish(this)" style="background:rgba(var(--accent-rgb),.16);border-color:rgba(var(--accent-rgb),.4);color:var(--accent)">Publish</button>
       </div>
     </div>
   </div>
@@ -2358,8 +2372,8 @@
   <div id="reports-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:8400;align-items:flex-start;justify-content:center">
     <div style="background:var(--surf);border:1px solid var(--border);border-radius:10px;width:min(720px,94vw);margin-top:7vh;max-height:80vh;display:flex;flex-direction:column;overflow:hidden">
       <div style="display:flex;align-items:center;gap:.5rem;padding:.9rem 1.1rem;border-bottom:1px solid var(--border)">
-        <strong style="font-size:.92rem;flex:1">Coworking</strong>
-        <input id="reports-filter" type="text" placeholder="Filter…" oninput="_renderReportsList()" style="font-size:.74rem;background:var(--surf2);border:1px solid var(--border);border-radius:5px;padding:.25rem .5rem;color:var(--fg);outline:none">
+        <strong style="font-size:.92rem;flex:1;white-space:nowrap">Coworking <span style="font-weight:500;color:var(--muted);font-size:.72rem">team cases and reports</span></strong>
+        <input id="reports-filter" type="text" placeholder="Filter…" oninput="_renderReportsList()" style="width:180px;flex:0 1 180px;font-size:.74rem;background:var(--surf2);border:1px solid var(--border);border-radius:5px;padding:.25rem .5rem;color:var(--fg);outline:none">
         <button class="btn btn-sm" onclick="document.getElementById('reports-modal').style.display='none'">&#10005;</button>
       </div>
       <div id="reports-list" style="overflow:auto;padding:.5rem .6rem"><div style="color:var(--muted);padding:1.5rem;text-align:center">Loading…</div></div>
@@ -4003,6 +4017,7 @@
       try {
         const me = await (await fetch('/auth/me')).json();
         document.getElementById('nav-admin').style.display = me.is_admin ? '' : 'none';
+        if (window.HBGIAM) HBGIAM.onLogin(me);
       } catch {}
       await loadFolders();
       loadStore();
@@ -4158,7 +4173,7 @@
         if (!keys.length) { list.innerHTML = '<div class="api-row"><span class="meta">No API keys yet.</span></div>'; return; }
         list.innerHTML = keys.map(k => `<div class="api-row">
             <span class="mono">${esc(k.prefix)}…</span>
-            <span class="grow">${esc(k.name)}</span>
+            <span class="grow">${esc(k.name)}${k.scope === 'read' ? ' <span class="team-tag">read-only</span>' : ''}</span>
             <span class="meta">created ${esc(k.created_at.slice(0, 10))}${k.last_used_at ? ' · used ' + esc(k.last_used_at.slice(0, 16).replace('T', ' ')) : ' · never used'}</span>
             <button class="btn btn-sm btn-danger" onclick="revokeApiKey('${esc(k.id)}')">Revoke</button>
           </div>`).join('');
@@ -4170,7 +4185,7 @@
       const name = document.getElementById('api-key-name').value.trim() || 'API key';
       err.textContent = '';
       try {
-        const r = await fetch('/auth/api-keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+        const r = await fetch('/auth/api-keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, scope: document.getElementById('api-key-scope').value }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { err.textContent = _apiErr(d, 'Could not create the key.'); return; }
         const box = document.getElementById('api-key-fresh');
@@ -4296,6 +4311,7 @@
         casesData = await resp.json();
         renderFolderSidebar();
         renderCaseModalList();
+        if (window.HBGIAM) HBGIAM.applyPerms();
         // Refresh folder selector in case modal
         const sel = document.getElementById('case-folder-select');
         if (sel) {
@@ -4368,25 +4384,27 @@
         }
         uncategorised.forEach(c => list.appendChild(_buildCaseItem(c)));
       }
+      if (window.HBGIAM) HBGIAM.decorateCases();
     }
 
     // Build a single case item element (used in folder tree and uncategorised)
     function _buildCaseItem(c) {
       const div = document.createElement('div');
       div.className = 'case-item' + (c.id === activeCaseId ? ' active' : '');
+      div.dataset.caseId = c.id;
       div.style.cssText = 'flex-direction:column;align-items:stretch;gap:.2rem';
       div.innerHTML = `
         <div style="display:flex;align-items:center;gap:.3rem">
           <span class="case-item-name" style="flex:1" title="${esc(c.description || c.name)}">${esc(c.name)}</span>
           <button class="btn btn-sm" style="font-size:.55rem;padding:.08rem .3rem;color:var(--blue)" title="Toggle searches" onclick="event.stopPropagation();toggleCaseSearches('${c.id}',this)">&#9654;</button>
-          <button class="case-del" title="Delete case" onclick="event.stopPropagation();deleteCase('${c.id}')">&#10005;</button>
+          <button class="case-del" data-perm="case.write" title="Delete case" onclick="event.stopPropagation();deleteCase('${c.id}')">&#10005;</button>
         </div>
         <div class="case-tools">
-          <button class="ai-btn" title="Investigate this case with an AI agent" onclick="event.stopPropagation();HBGAI.openCase('${c.id}')">AI</button>
-          <button class="btn btn-sm" style="color:var(--cyan)" title="Extract IOCs for all results in case (EFI)" onclick="event.stopPropagation();triggerCaseEFI('${c.id}',this)">EFI</button>
-          <button class="btn btn-sm" style="color:var(--purple)" title="Analyse files for all results in case (EFA)" onclick="event.stopPropagation();triggerCaseEFA('${c.id}',this)">EFA</button>
-          <button class="btn btn-sm" style="color:var(--green)" title="Download investigation report (HTML)" onclick="event.stopPropagation();generateCaseReport('${c.id}',this)">RPT</button>
-          <button class="btn btn-sm" style="color:#f97316" title="Export STIX 2.1 bundle (for MISP / OpenCTI)" onclick="event.stopPropagation();generateCaseSTIX('${c.id}',this)">STIX</button>
+          <button class="ai-btn" data-perm="llm.run" title="Investigate this case with an AI agent" onclick="event.stopPropagation();HBGAI.openCase('${c.id}')">AI</button>
+          <button class="btn btn-sm" style="color:var(--cyan)" data-perm="scan.run" title="Extract IOCs for all results in case (EFI)" onclick="event.stopPropagation();triggerCaseEFI('${c.id}',this)">EFI</button>
+          <button class="btn btn-sm" style="color:var(--purple)" data-perm="scan.run" title="Analyse files for all results in case (EFA)" onclick="event.stopPropagation();triggerCaseEFA('${c.id}',this)">EFA</button>
+          <button class="btn btn-sm" style="color:var(--green)" data-perm="export" title="Download investigation report (HTML)" onclick="event.stopPropagation();generateCaseReport('${c.id}',this)">RPT</button>
+          <button class="btn btn-sm" style="color:#f97316" data-perm="export" title="Export STIX 2.1 bundle (for MISP / OpenCTI)" onclick="event.stopPropagation();generateCaseSTIX('${c.id}',this)">STIX</button>
         </div>
         <div id="case-searches-${c.id}" style="display:none;max-height:160px;overflow-y:auto;border-top:1px solid var(--border);padding-top:.2rem;margin-top:.1rem"></div>`;
       div.querySelector('.case-item-name').addEventListener('click', () => selectCase(c.id));
@@ -4466,6 +4484,7 @@
       renderFolderSidebar();
       loadStore();
       loadCaseResults();
+      if (window.HBGIAM) HBGIAM.applyPerms();
     }
 
     // Kept for compatibility - now delegates to renderFolderSidebar
@@ -4482,6 +4501,7 @@
         const o = document.createElement('option'); o.value = f.id; o.textContent = f.name; sel.appendChild(o);
       });
       renderCaseModalList();
+      if (window.HBGIAM) HBGIAM.fillTeamSelect();
       document.getElementById('case-modal').classList.add('open');
       setTimeout(() => document.getElementById('case-name-input').focus(), 50);
     }
@@ -4501,9 +4521,9 @@
         const resp = await fetch('/cases', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, description: desc, folder_id: folderId }),
+          body: JSON.stringify({ name, description: desc, folder_id: folderId, team_id: document.getElementById('case-team-select').value || null }),
         });
-        if (!resp.ok) { errEl.textContent = 'Failed to create case.'; errEl.style.display = 'block'; return; }
+        if (!resp.ok) { const d = await resp.json().catch(() => ({})); errEl.textContent = _apiErr(d, 'Failed to create case.'); errEl.style.display = 'block'; return; }
         const c = await resp.json();
         casesData.push(c);
         document.getElementById('case-name-input').value = '';
@@ -5248,19 +5268,43 @@
             ${aiFileBtn}${rerunBtn}${delBtn}${copyBtn}${expandBtn}
             <span id="${uid}-arrow" style="font-size:.58rem;color:var(--muted)">&#9654;</span>
           </div>
-          <div id="${uid}" style="display:none;padding:.5rem .6rem;background:var(--surf)">${_renderEFAEntry(entry, resultId)}</div>
+          <div id="${uid}" style="display:none;padding:.5rem .6rem;background:var(--surf)"${entry._lean && resultId ? ` data-lazy="1" data-rid="${esc(resultId)}" data-idx="${idx}"` : ''}>${entry._lean && resultId ? '<span style="color:var(--muted);font-size:.72rem">Open to load the analysis</span>' : _renderEFAEntry(entry, resultId)}</div>
         </div>`;
       });
       return h || '<span class="empty">No file analysis yet</span>';
     }
 
-    function toggleEFABlock(uid) {
+    // A result carries only a summary of each analysed file (type, entropy,
+    // artifacts): hex dump, strings, content and disassembly are fetched when
+    // the file is opened, so a case with large files stays light to load.
+    async function _efaFull(resultId, idx) {
+      const key = resultId + ':' + idx;
+      const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
+      let e = (window._efaExpandStore && window._efaExpandStore[key]) || (r && (r.efa || [])[idx]);
+      if (!e || !e._lean) return e;
+      try {
+        const resp = await fetch(`/results/${encodeURIComponent(resultId)}/efa-entry?path=${encodeURIComponent(e.path)}`);
+        if (!resp.ok) return e;
+        const full = await resp.json();
+        window._efaExpandStore[key] = full;
+        if (r && r.efa && r.efa[idx] && r.efa[idx].path === full.path) r.efa[idx] = full;
+        return full;
+      } catch { return e; }
+    }
+
+    async function toggleEFABlock(uid) {
       const bd  = document.getElementById(uid);
       const arr = document.getElementById(uid + '-arrow');
       if (!bd) return;
       const open = bd.style.display === 'none';
       bd.style.display  = open ? 'block' : 'none';
       if (arr) arr.innerHTML = open ? '&#9660;' : '&#9654;';
+      if (open && bd.dataset.lazy) {
+        delete bd.dataset.lazy;
+        bd.innerHTML = '<span class="spinner"></span><span style="color:var(--muted);font-size:.72rem;margin-left:.4rem">Loading the file analysis</span>';
+        const full = await _efaFull(bd.dataset.rid, Number(bd.dataset.idx));
+        bd.innerHTML = full ? _renderEFAEntry(full, bd.dataset.rid) : '<span style="color:var(--red);font-size:.72rem">Could not load this file</span>';
+      }
     }
 
     // ── APK View ──────────────────────────────────────────────────────────────
@@ -6329,12 +6373,8 @@
       }
     }
 
-    function _efaExpand(resultId, idx) {
-      let e = window._efaExpandStore && window._efaExpandStore[resultId + ':' + idx];
-      if (!e) {
-        const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
-        e = r && (r.efa || [])[idx];
-      }
+    async function _efaExpand(resultId, idx) {
+      const e = await _efaFull(resultId, idx);
       if (!e) { showToast('EFA entry not found - re-run EFA then try again', 3000); return; }
       const H = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
       const fname = (e.path || e.url || 'file').split('/').filter(Boolean).pop() || '?';
@@ -6449,12 +6489,8 @@
       }
     }
 
-    function _efaCopy(resultId, idx, btn) {
-      let e = window._efaExpandStore && window._efaExpandStore[resultId + ':' + idx];
-      if (!e) {
-        const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
-        e = r && (r.efa || [])[idx];
-      }
+    async function _efaCopy(resultId, idx, btn) {
+      const e = await _efaFull(resultId, idx);
       const text = e?.content ?? e?.text_preview ?? '';
       if (!text) { showToast('No text content to copy', 2000); return; }
       navigator.clipboard.writeText(text).then(() => {
@@ -6524,7 +6560,7 @@
       if (onStep) onStep('results…');
       const resp = await fetch('/query', {
         method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({query:'kind == "domain" OR kind == "ip"', case_id: caseId})
+        body: JSON.stringify({query:'kind == "domain" OR kind == "ip"', case_id: caseId, full: true})
       });
       if (!resp.ok) throw new Error('Failed to fetch results');
       const results = await resp.json();
@@ -7213,6 +7249,43 @@
         `${edges}${nodes}</svg>`;
     }
 
+    // The report is a standalone file: it cannot load /branding.css, so the
+    // accent in use when it is generated is written into its stylesheet.
+    function _themePalette() {
+      const cs = getComputedStyle(document.documentElement);
+      const accent = (cs.getPropertyValue('--accent') || '').trim() || '#7c3aed';
+      const accent2 = (cs.getPropertyValue('--accent2') || '').trim() || accent;
+      let rgb = (cs.getPropertyValue('--accent-rgb') || '').trim();
+      if (!/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(rgb)) rgb = '124,58,237';
+      const [r, g, b] = rgb.split(',').map(Number);
+      const tint = [r, g, b].map(v => Math.round(v + (255 - v) * .62)).join(',');
+      const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      return { accent, accent2, rgb, tint, onAccent: lum > .6 ? '#0b1020' : '#ffffff' };
+    }
+
+    function _applyReportTheme(html) {
+      const p = _themePalette();
+      const end = html.indexOf('</style>');
+      if (end < 0) return html;
+      const swap = (text, pairs) => pairs.reduce((t, [a, b]) => t.split(a).join(b), text);
+      const css = swap(html.slice(0, end), [
+        ['--accent:#7c3aed;--accent2:#6d28d9;', `--accent:${p.accent};--accent2:${p.accent2};--accent-rgb:${p.rgb};--accent-tint:${p.tint};--on-accent:${p.onAccent};`],
+        ['rgba(168,85,247,', 'rgba(var(--accent-rgb),'],
+        ['rgba(196,181,253,', 'rgba(var(--accent-tint),'],
+        ['#a855f7', 'var(--accent)'],
+        ['#1e0f3c', 'color-mix(in srgb,var(--accent) 24%,#060912)'],
+        ['#1e1b4b', 'color-mix(in srgb,var(--accent) 16%,#0a0f1f)'],
+        ['#160b2e', 'color-mix(in srgb,var(--accent) 20%,#05070d)'],
+        ['#0d0520', 'color-mix(in srgb,var(--accent) 14%,#04060b)'],
+        ['#faf8ff', 'color-mix(in srgb,var(--accent) 4%,#ffffff)'],
+        ['#ddd6fe', 'color-mix(in srgb,var(--accent) 28%,#ffffff)'],
+        ['.btn-pdf{background:var(--accent);color:#fff;', '.btn-pdf{background:var(--accent);color:var(--on-accent);'],
+        ['.copy-btn:hover{background:var(--accent);color:#fff}', '.copy-btn:hover{background:var(--accent);color:var(--on-accent)}'],
+        ['#06b6d4 45%,#10b981 80%,var(--accent) 100%', 'var(--accent2) 50%,var(--accent) 100%'],
+      ]);
+      return css + html.slice(end);
+    }
+
     function _buildReportHTML(c, results, graphSVG, fileContents) {
       const E = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
       const now = new Date();
@@ -7632,7 +7705,7 @@
         ? `<section class="section"><h2 class="sec-h">&#128506; Network Graph</h2><div class="graph-w">${graphSVG}</div></section>`
         : `<section class="section"><h2 class="sec-h">&#128506; Network Graph</h2><p class="hint">Open the graph view before generating the report to include a snapshot.</p></section>`;
 
-      return `<!DOCTYPE html>
+      const _reportHtml = `<!DOCTYPE html>
 <html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7964,6 +8037,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
 <\/script>
 </body>
 </html>`;
+      return _applyReportTheme(_reportHtml);
     }
 
     function _refreshEFIEFA(r, card) {
@@ -8088,28 +8162,51 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       const list = document.getElementById('reports-list');
       list.innerHTML = '<div style="color:var(--muted);padding:1.5rem;text-align:center">Loading…</div>';
       try {
-        const r = await fetch('/reports');
+        const r = await fetch('/coworking');
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        _reportsData = (await r.json()).reports || [];
+        const d = await r.json();
+        _reportsData = d.cases || [];
+        _coworkTeams = d.teams || [];
         document.getElementById('reports-filter').value = '';
         _renderReportsList();
       } catch (e) { list.innerHTML = `<div style="color:var(--red);padding:1.5rem;text-align:center">${esc(e.message)}</div>`; }
     }
+    let _coworkTeams = [];
     function _rptFmtDate(s) { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    // The team workspace: one row per case of the caller's teams, with direct
+    // access to the case itself, its report and its activity.
     function _renderReportsList() {
       const q = (document.getElementById('reports-filter').value || '').toLowerCase();
       const list = document.getElementById('reports-list');
-      const rows = _reportsData.filter(r => !q || (r.title + ' ' + r.owner).toLowerCase().includes(q));
-      if (!rows.length) { list.innerHTML = '<div style="color:var(--muted);padding:1.5rem;text-align:center">No reports yet.</div>'; return; }
-      list.innerHTML = rows.map(r => `<div onclick="openTeamReport('${r.case_id}')" style="display:flex;align-items:center;gap:.6rem;padding:.55rem .6rem;border:1px solid var(--border);border-radius:8px;margin-bottom:.4rem;cursor:pointer;background:var(--surf2)">
+      const rows = _reportsData.filter(r => !q || (r.name + ' ' + r.title + ' ' + r.owner + ' ' + r.team_name).toLowerCase().includes(q));
+      if (!rows.length) {
+        list.innerHTML = `<div style="color:var(--muted);padding:1.5rem;text-align:center;line-height:1.6">${
+          _reportsData.length ? 'No case matches the filter.'
+          : _coworkTeams.length ? 'No team case yet. Create a case and choose a team as its owner to share it here.'
+          : 'You are not in a team yet. An administrator adds accounts to teams; team cases and their reports then appear here.'}</div>`;
+        return;
+      }
+      list.innerHTML = rows.map(r => `<div class="cw-row" data-case="${esc(r.case_id)}">
         <div style="flex:1;min-width:0">
-          <div style="font-weight:600;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.title)}</div>
-          <div style="font-size:.66rem;color:var(--muted)">by ${esc(r.owner)}${r.mine ? ' (you)' : ''}${r.updated_at ? ' · ' + _rptFmtDate(r.updated_at) : ''}</div>
+          <div class="cw-title">${esc(r.name)} <span class="team-tag">${esc(r.team_name)}</span></div>
+          <div class="cw-meta">by ${esc(r.owner)}${r.mine ? ' (you)' : ''} · ${r.result_count} result${r.result_count === 1 ? '' : 's'}${r.has_report ? ' · report: ' + esc(r.title) : ' · no report yet'}${r.updated_at ? ' · ' + _rptFmtDate(r.updated_at) : ''}</div>
         </div>
-        ${r.published ? '<span style="font-size:.58rem;font-weight:700;color:#a855f7;border:1px solid rgba(168,85,247,.4);border-radius:4px;padding:.05rem .35rem">PUBLISHED</span>' : ''}
-        <span style="color:var(--muted);font-size:.7rem">Open →</span>
+        ${r.locked_by ? `<span class="rv-state rv-changes_requested" title="Only one person can change a case at a time">EDITING: ${esc(r.locked_by)}</span>` : ''}
+        ${r.my_review ? '<span class="rv-state rv-pending">YOUR REVIEW</span>' : r.review ? `<span class="rv-state rv-${esc(r.review)}">${esc(r.review.replace('_', ' ').toUpperCase())}</span>` : ''}
+        ${r.published ? '<span class="rv-state" style="color:var(--accent);border-color:rgba(var(--accent-rgb),.4)">PUBLISHED</span>' : ''}
+        <button class="btn btn-sm" data-cw="case" title="Open the case: results, graph and dashboard">Case</button>
+        <button class="btn btn-sm" data-cw="report" title="Open the case report">Report</button>
+        <button class="btn btn-sm" data-cw="activity" title="Who changed what on this case">Activity</button>
       </div>`).join('');
     }
+    document.getElementById('reports-list').addEventListener('click', e => {
+      const btn = e.target.closest('[data-cw]'); if (!btn) return;
+      const row = btn.closest('.cw-row'); const id = row.dataset.case;
+      const item = _reportsData.find(x => x.case_id === id) || {};
+      if (btn.dataset.cw === 'case') { document.getElementById('reports-modal').style.display = 'none'; selectCase(id); }
+      else if (btn.dataset.cw === 'report') openTeamReport(id);
+      else if (window.HBGIAM) HBGIAM.openActivity(id, item.name);
+    });
     function openTeamReport(caseId) {
       document.getElementById('reports-modal').style.display = 'none';
       _teamReportPrev = activeCaseId;   // restore the user's active case when the report closes
@@ -8181,6 +8278,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       try { const r = await fetch(`/api/blog/by-case/${activeCaseId}`); if (r.ok) { const p = await r.json(); if (p && p.slug) _rptCasePost = p; } } catch {}
       _rptUpdatePubButtons();
       renderReportPreview();
+      if (window.HBGIAM) { HBGIAM.refreshReviewChip(); HBGIAM.lockReport(); }
       document.getElementById('report-overlay').classList.add('open');
     }
 
@@ -8193,6 +8291,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
     }
 
     function closeReport() {
+      if (window.HBGIAM) HBGIAM.releaseReport();
       document.getElementById('report-overlay').classList.remove('open');
       document.getElementById('report-ac').style.display = 'none';
       if (_teamReportPrev !== undefined) { activeCaseId = _teamReportPrev; _teamReportPrev = undefined; }
@@ -8200,6 +8299,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
 
     function saveReport(silent) {
       if (!activeCaseId) return;
+      if (window.HBGIAM && HBGIAM.reportLocked()) return;   // read-only: someone else is editing
       const notes_md = document.getElementById('report-md').value;
       const report_title = document.getElementById('report-title').value;
       const c = casesData.find(x => x.id === activeCaseId);
@@ -8207,7 +8307,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       const ind = document.getElementById('report-saved');
       ind.textContent = 'Saving…';
       fetch(`/cases/${activeCaseId}/report`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes_md, report_title }) })
-        .then(r => { ind.textContent = r.ok ? 'Saved' : 'Save failed'; })
+        .then(r => { ind.textContent = r.ok ? 'Saved' : r.status === 423 ? 'Locked by another editor' : r.status === 403 ? 'Read-only' : 'Save failed'; })
         .catch(() => { ind.textContent = 'Save failed'; });
     }
 
@@ -8447,7 +8547,9 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
     // ── Publish to blog ─────────────────────────────────────────────────────────
     function _slugify(s) { return (s || '').toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 80); }
 
-    function openPublishDialog() {
+    async function openPublishDialog() {
+      // A requested review has to be approved first (the server enforces it too).
+      if (window.HBGIAM && !(await HBGIAM.canPublish())) return;
       const title = document.getElementById('report-title').value || (casesData.find(c => c.id === activeCaseId)?.name) || 'Untitled';
       document.getElementById('pub-title').value = title;
       document.getElementById('pub-slug').value = _slugify(title);
@@ -8702,6 +8804,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
     setMode('domain');
   </script>
   <script src="/static/assistant.js"></script>
+  <script src="/static/access.js"></script>
   <footer style="text-align:center;padding:.4rem 1rem;font-size:.64rem;font-weight:600;color:var(--muted);background:var(--surf);border-top:1px solid var(--border);flex-shrink:0">
     &copy; {{YEAR}} {{APP_NAME}}
   </footer>

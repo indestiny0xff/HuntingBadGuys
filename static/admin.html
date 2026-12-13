@@ -97,6 +97,20 @@
     /* ── Content area ── */
     .content { flex: 1; padding: .9rem 1.4rem; overflow: auto; min-height: 0 }
 
+    /* ── Access panel ── */
+    .iam-cards { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: .7rem }
+    .iam-card { background: var(--surf); border: 1px solid var(--border); border-radius: 4px; padding: .6rem .9rem; min-width: 120px; display: flex; flex-direction: column; gap: .15rem }
+    .iam-card b { font-size: 1.25rem; color: var(--text) }
+    .iam-card span { font-size: .6rem; letter-spacing: .1em; color: var(--muted) }
+    .iam-team { border: 1px solid var(--border); border-radius: 4px; padding: .6rem .75rem; margin-top: .6rem; background: var(--bg) }
+    .iam-team-h { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .35rem; font-size: .76rem }
+    .iam-team-h b { font-size: .82rem }
+    .iam-tag { display: inline-block; font-size: .6rem; padding: .08rem .4rem; border: 1px solid var(--border); border-radius: 3px; color: var(--dim); margin: .05rem 0 }
+    .iam-tag.adm { color: var(--amber); border-color: var(--amber) }
+    .iam-sel { padding: .26rem .4rem; font-size: .7rem; font-family: var(--mono); background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 3px }
+    .iam-group { font-size: .6rem; letter-spacing: .12em; color: var(--dim); background: var(--surf2); font-weight: 700 }
+    #iam-matrix td, #iam-matrix th { vertical-align: middle }
+
     /* ── Assistant panel ── */
     .llm-grid { display: grid; grid-template-columns: minmax(280px, 460px) minmax(280px, 1fr); gap: 1rem; align-items: start }
     .llm-box { background: var(--surf); border: 1px solid var(--border); border-radius: 4px; padding: .9rem 1rem }
@@ -106,6 +120,8 @@
     .llm-l { display: block; font-size: .62rem; letter-spacing: .08em; color: var(--muted); margin: .6rem 0 .25rem }
     .llm-in { width: 100%; box-sizing: border-box; padding: .4rem .6rem; font-size: .74rem; font-family: var(--mono); background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 3px; outline: none }
     .llm-in:focus { border-color: var(--cyan) }
+    .llm-btn { padding: .3rem .7rem; font-size: .66rem; font-family: var(--mono); background: var(--surf2); border: 1px solid var(--border); color: var(--dim); border-radius: 3px; cursor: pointer; white-space: nowrap }
+    .llm-btn:hover { color: var(--text); border-color: var(--dim) }
     .llm-state { font-size: .7rem; color: var(--dim); padding: .45rem .6rem; background: var(--bg); border: 1px solid var(--border); border-radius: 3px; margin: .3rem 0 }
     @media (max-width: 820px) { .llm-grid { grid-template-columns: 1fr } }
 
@@ -226,10 +242,17 @@
     /* ── Password form ── */
     .pw-form { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin: .6rem 0 .9rem;
                padding: .6rem .7rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surf) }
+    /* Checkbox with its label, as one clickable pill */
+    .chk { display: inline-flex; align-items: center; gap: .4rem; padding: .28rem .6rem; font-size: .7rem; font-family: var(--mono);
+           color: var(--dim); background: var(--surf2); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; user-select: none; white-space: nowrap }
+    .chk:hover { color: var(--text); border-color: var(--dim) }
+    .chk input { width: 13px; height: 13px; margin: 0; padding: 0; flex: none; accent-color: var(--accent); cursor: pointer }
+    .chk:has(input:checked) { color: var(--text); border-color: var(--accent) }
+    .chk:has(input:disabled) { opacity: .55; cursor: not-allowed }
     .pw-form strong { font-size: .62rem; letter-spacing: .1em; color: var(--muted); margin-right: .3rem }
-    .pw-form input { padding: .32rem .6rem; font-size: .72rem; font-family: var(--mono); background: var(--surf2);
+    .pw-form input:not([type=checkbox]) { padding: .32rem .6rem; font-size: .72rem; font-family: var(--mono); background: var(--surf2);
                      border: 1px solid var(--border); color: var(--text); border-radius: 3px; outline: none; min-width: 170px }
-    .pw-form input:focus { border-color: var(--accent) }
+    .pw-form input:not([type=checkbox]):focus { border-color: var(--accent) }
     .pw-form button { padding: .3rem .7rem; font-size: .68rem; font-family: var(--mono); background: var(--accent);
                       border: 1px solid var(--accent); color: #fff; border-radius: 3px; cursor: pointer }
     #pw-status { font-size: .68rem; color: var(--dim) }
@@ -298,9 +321,10 @@
   <div class="tabs">
     <button class="tab active" id="tab-btn-logs" onclick="showTab('logs')">LOGS</button>
     <button class="tab" id="tab-btn-users" onclick="showTab('users')">ACCOUNTS</button>
-    <button class="tab" id="tab-btn-changelog" onclick="showTab('changelog')">CHANGELOG</button>
+    <button class="tab" id="tab-btn-access" onclick="showTab('access')">ACCESS</button>
     <button class="tab" id="tab-btn-assistant" onclick="showTab('assistant')">ASSISTANT</button>
     <button class="tab" id="tab-btn-system" onclick="showTab('system')">SYSTEM</button>
+    <button class="tab" id="tab-btn-changelog" onclick="showTab('changelog')">CHANGELOG</button>
   </div>
 
   <div class="content">
@@ -358,7 +382,7 @@
         <strong>CREATE ACCOUNT</strong>
         <input type="text" id="nu-username" placeholder="username (3-32 chars)" autocomplete="off" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_-]+"/>
         <input type="password" id="nu-password" placeholder="password (8+ chars)" autocomplete="new-password" required minlength="8" maxlength="128"/>
-        <label style="font-size:.7rem;color:var(--dim);display:flex;align-items:center;gap:.3rem"><input type="checkbox" id="nu-admin"/> admin</label>
+        <label class="chk" title="Administrators manage accounts, teams, roles and the team AI key, and can do everything on every case"><input type="checkbox" id="nu-admin"/> Administrator</label>
         <button type="submit">CREATE</button>
         <span id="nu-status"></span>
       </form>
@@ -387,6 +411,55 @@
     </div>
 
     <!-- System panel -->
+    <!-- Access panel: who can do what -->
+    <div id="panel-access" hidden>
+      <div class="iam-cards" id="iam-cards"></div>
+      <p class="llm-p" id="iam-intro"></p>
+
+      <div class="llm-box" style="margin-bottom:1rem">
+        <div class="llm-h">ACCOUNTS</div>
+        <p class="llm-p">The personal role is what an account may do with its own cases. Its role in a team decides what it may do with that team's cases. Administrators can do everything everywhere.</p>
+        <div class="toolbar"><input type="text" id="iam-user-q" placeholder="filter accounts…" oninput="renderIamUsers()"/></div>
+        <table><thead><tr><th>ACCOUNT</th><th>PERSONAL ROLE</th><th>TEAMS</th><th>CASES</th></tr></thead>
+          <tbody id="iam-users"><tr><td colspan="4" class="empty">LOADING</td></tr></tbody></table>
+      </div>
+
+      <div class="llm-box" style="margin-bottom:1rem">
+        <div class="llm-h">TEAMS</div>
+        <p class="llm-p">A case created in a team is shared with its members: they see its results, graph and report according to their role. Deleting a team returns its cases to their creators.</p>
+        <div class="toolbar">
+          <input type="text" id="iam-team-name" placeholder="new team name" maxlength="60"/>
+          <input type="text" id="iam-team-desc" placeholder="description (optional)" maxlength="300" style="max-width:420px"/>
+          <button onclick="iamCreateTeam()">CREATE TEAM</button>
+          <span id="iam-team-msg" class="count" style="margin-left:0"></span>
+        </div>
+        <div id="iam-teams"></div>
+      </div>
+
+      <div class="llm-box" style="margin-bottom:1rem">
+        <div class="llm-h">ROLES AND PERMISSIONS</div>
+        <p class="llm-p">Viewer, Analyst and Lead are built in. Create a role to grant a different mix, then tick what it allows. Changes apply immediately.</p>
+        <div class="toolbar">
+          <input type="text" id="iam-role-name" placeholder="new role name" maxlength="60"/>
+          <button onclick="iamCreateRole()">CREATE ROLE</button>
+          <span id="iam-role-msg" class="count" style="margin-left:0"></span>
+        </div>
+        <div style="overflow-x:auto"><table id="iam-matrix"></table></div>
+      </div>
+
+      <div class="llm-box">
+        <div class="llm-h">ACTIVITY</div>
+        <p class="llm-p">Who changed what: case and report edits, scans filed in a case, reviews, publications, team and role changes.</p>
+        <div class="toolbar">
+          <select id="iam-act-user" onchange="fetchAudit()"><option value="">ALL ACCOUNTS</option></select>
+          <select id="iam-act-team" onchange="fetchAudit()"><option value="">ALL TEAMS</option></select>
+          <button onclick="fetchAudit()">REFRESH</button>
+        </div>
+        <table><thead><tr><th>WHEN (UTC)</th><th>ACCOUNT</th><th>ACTION</th><th>ON</th><th>DETAIL</th></tr></thead>
+          <tbody id="iam-audit"><tr><td colspan="5" class="empty">LOADING</td></tr></tbody></table>
+      </div>
+    </div>
+
     <!-- Assistant panel: the AI provider shared by every account -->
     <div id="panel-assistant" hidden>
       <div class="llm-grid">
@@ -404,7 +477,11 @@
           <label class="llm-l" for="llm-key">API KEY</label>
           <input id="llm-key" class="llm-in" type="password" autocomplete="off"/>
           <label class="llm-l" for="llm-model">MODEL</label>
-          <input id="llm-model" class="llm-in" list="llm-models" autocomplete="off"/><datalist id="llm-models"></datalist>
+          <div style="display:flex;gap:.4rem">
+            <input id="llm-model" class="llm-in" list="llm-models" autocomplete="off"/><datalist id="llm-models"></datalist>
+            <button class="llm-btn" onclick="llmLoadModels()">LOAD MODELS</button>
+          </div>
+          <p class="llm-p" id="llm-model-h">Load models asks the provider which models this key can use.</p>
           <div id="llm-effort-f">
             <label class="llm-l" for="llm-effort">REASONING EFFORT</label>
             <select id="llm-effort" class="llm-in"><option>low</option><option>medium</option><option selected>high</option><option>xhigh</option><option>max</option></select>
@@ -470,6 +547,8 @@
       await fetchInfo();
       await fetchChangelog();
       await fetchLlm();
+      await fetchIam();
+      if (location.hash === '#access') showTab('access');
       if (location.hash === '#assistant') showTab('assistant');
 
       _refreshTimer = setInterval(() => {
@@ -600,7 +679,7 @@
           : `<input type="password" id="ed-password" placeholder="new password (blank = keep)" autocomplete="new-password" minlength="8" maxlength="128"/>`;
         const adminField = u.env_admin
           ? '<span style="color:var(--muted);font-size:.68rem">admin via environment</span>'
-          : `<label style="font-size:.7rem;color:var(--dim);display:flex;align-items:center;gap:.3rem"><input type="checkbox" id="ed-admin" ${u.is_admin ? 'checked' : ''} ${isSelf ? 'disabled title="you cannot remove your own admin role"' : ''}/> admin</label>`;
+          : `<label class="chk"><input type="checkbox" id="ed-admin" ${u.is_admin ? 'checked' : ''} ${isSelf ? 'disabled title="you cannot remove your own admin role"' : ''}/> admin</label>`;
         return row + `<tr class="edit-row"><td colspan="5">
           <form class="pw-form" style="margin:.2rem 0 .5rem" onsubmit="saveUser(event,'${esc(u.id)}')">
             <strong>EDIT ${esc(u.username)}</strong>
@@ -780,6 +859,134 @@
       document.getElementById('changelog-body').innerHTML = d.html;
     }
 
+    /* ── Access (teams, roles, permissions) ── */
+    let _iam = null;
+    async function iamCall(method, path, body) {
+      const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
+      const d = r ? await r.json().catch(() => ({})) : {};
+      if (!r?.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Request failed');
+      return d;
+    }
+    function iamRoleName(id) { return (_iam.roles.find(r => r.id === id) || {}).name || id || '-'; }
+    function iamRoleOptions(selected, withDefault) {
+      return (withDefault ? `<option value=""${selected ? '' : ' selected'}>Default (${esc(iamRoleName(_iam.default_role))})</option>` : '')
+        + _iam.roles.map(r => `<option value="${esc(r.id)}"${r.id === selected ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+    }
+    async function fetchIam() {
+      const r = await fetch('/admin/api/iam').catch(() => null);
+      if (!r?.ok) return;
+      _iam = await r.json();
+      const admins = _iam.users.filter(u => u.is_admin).length;
+      document.getElementById('iam-cards').innerHTML = [
+        ['ACCOUNTS', _iam.users.length], ['ADMINISTRATORS', admins], ['TEAMS', _iam.teams.length],
+        ['ROLES', _iam.roles.length], ['TEAM CASES', _iam.teams.reduce((n, t) => n + t.case_count, 0)],
+      ].map(([k, v]) => `<div class="iam-card"><b>${v}</b><span>${k}</span></div>`).join('');
+      document.getElementById('iam-intro').innerHTML =
+        `New accounts get the <b>${esc(iamRoleName(_iam.default_role))}</b> personal role (HUNTER_IAM_DEFAULT_ROLE). `
+        + (_iam.shared_reports
+          ? 'Reports are shared instance-wide (HUNTER_IAM_SHARED_REPORTS=true): any signed-in account can open any case report.'
+          : 'A report follows its case: only its creator and the members of its team can open it.');
+      renderIamUsers(); renderIamTeams(); renderIamMatrix();
+      const us = document.getElementById('iam-act-user'), ts = document.getElementById('iam-act-team');
+      const keepU = us.value, keepT = ts.value;
+      us.innerHTML = '<option value="">ALL ACCOUNTS</option>' + _iam.users.map(u => `<option value="${esc(u.id)}">${esc(u.username)}</option>`).join('');
+      ts.innerHTML = '<option value="">ALL TEAMS</option>' + _iam.teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+      us.value = keepU; ts.value = keepT;
+      fetchAudit();
+    }
+    function renderIamUsers() {
+      const q = (document.getElementById('iam-user-q').value || '').toLowerCase();
+      const rows = _iam.users.filter(u => !q || u.username.toLowerCase().includes(q));
+      document.getElementById('iam-users').innerHTML = rows.map(u => `<tr>
+        <td><b>${esc(u.username)}</b>${u.is_admin ? ' <span class="iam-tag adm">ADMIN</span>' : ''}</td>
+        <td>${u.is_admin ? '<span style="color:var(--muted)">every permission</span>'
+          : `<select class="iam-sel" onchange="iamSetUserRole('${esc(u.id)}', this.value)" title="${esc(u.permissions.join(', '))}">${iamRoleOptions(u.role_id, true)}</select>`}</td>
+        <td>${u.teams.length ? u.teams.map(t => `<span class="iam-tag">${esc(t.name)}: ${esc(iamRoleName(t.role_id))}</span>`).join(' ') : '<span style="color:var(--muted)">none</span>'}</td>
+        <td>${u.case_count}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">NO ACCOUNT</td></tr>';
+    }
+    function renderIamTeams() {
+      const box = document.getElementById('iam-teams');
+      if (!_iam.teams.length) { box.innerHTML = '<p class="llm-p">No team yet. Until the first team exists, the instance behaves as one team: every non-private scan is in everyone\'s Intel feed.</p>'; return; }
+      box.innerHTML = _iam.teams.map(t => {
+        const inTeam = new Set(t.members.map(m => m.user_id));
+        const others = _iam.users.filter(u => !inTeam.has(u.id));
+        return `<div class="iam-team">
+          <div class="iam-team-h"><b>${esc(t.name)}</b><span style="color:var(--muted)">${esc(t.description || '')}</span>
+            <span class="count">${t.member_count} MEMBERS &middot; ${t.case_count} CASES</span>
+            <button class="llm-btn" onclick="iamRenameTeam('${esc(t.id)}')">RENAME</button>
+            <button class="llm-btn" style="color:var(--red)" onclick="iamDeleteTeam('${esc(t.id)}')">DELETE</button></div>
+          <table><tbody>${t.members.map(m => `<tr><td style="width:34%">${esc(m.username)}</td>
+            <td><select class="iam-sel" onchange="iamSetMember('${esc(t.id)}','${esc(m.user_id)}', this.value)">${iamRoleOptions(m.role_id, false)}</select></td>
+            <td style="text-align:right"><button class="llm-btn" onclick="iamRemoveMember('${esc(t.id)}','${esc(m.user_id)}')">REMOVE</button></td></tr>`).join('')
+            || '<tr><td colspan="3" class="empty">NO MEMBER YET</td></tr>'}</tbody></table>
+          ${others.length ? `<div class="toolbar" style="margin:.5rem 0 0">
+            <select id="iam-add-u-${esc(t.id)}">${others.map(u => `<option value="${esc(u.id)}">${esc(u.username)}</option>`).join('')}</select>
+            <select id="iam-add-r-${esc(t.id)}">${iamRoleOptions('analyst', false)}</select>
+            <button onclick="iamSetMember('${esc(t.id)}', document.getElementById('iam-add-u-${esc(t.id)}').value, document.getElementById('iam-add-r-${esc(t.id)}').value)">ADD MEMBER</button></div>` : ''}
+        </div>`;
+      }).join('');
+    }
+    function renderIamMatrix() {
+      const roles = _iam.roles;
+      let group = '';
+      const head = `<thead><tr><th>PERMISSION</th>${roles.map(r => `<th style="text-align:center" title="${esc(r.description || '')}">${esc(r.name.toUpperCase())}${r.builtin ? '' : `<br><button class="llm-btn" style="margin-top:.25rem" onclick="iamDeleteRole('${esc(r.id)}')">DELETE</button>`}</th>`).join('')}</tr></thead>`;
+      const body = _iam.permissions.map(p => {
+        const sep = p.group !== group ? `<tr><td colspan="${roles.length + 1}" class="iam-group">${esc(p.group.toUpperCase())}</td></tr>` : '';
+        group = p.group;
+        return sep + `<tr><td><b>${esc(p.id)}</b><br><span style="color:var(--muted)">${esc(p.description)}</span></td>${roles.map(r =>
+          `<td style="text-align:center"><input type="checkbox" ${r.permissions.includes(p.id) ? 'checked' : ''} ${r.builtin ? 'disabled' : ''} onchange="iamToggle('${esc(r.id)}','${esc(p.id)}', this.checked)"/></td>`).join('')}</tr>`;
+      }).join('');
+      document.getElementById('iam-matrix').innerHTML = head + '<tbody>' + body + '</tbody>';
+    }
+    async function iamDo(fn, msgId) {
+      const msg = msgId ? document.getElementById(msgId) : null;
+      if (msg) msg.textContent = '';
+      try { await fn(); await fetchIam(); }
+      catch (e) { if (msg) { msg.style.color = 'var(--red)'; msg.textContent = e.message; } else alertBar(e.message); await fetchIam(); }
+    }
+    function alertBar(text) {
+      const w = document.getElementById('status-warning');
+      w.textContent = text; w.style.display = '';
+      setTimeout(() => { w.style.display = 'none'; }, 6000);
+    }
+    function iamSetUserRole(uid, roleId) { iamDo(() => iamCall('PATCH', `/admin/api/iam/users/${uid}`, { role_id: roleId || null })); }
+    function iamSetMember(tid, uid, roleId) { iamDo(() => iamCall('PUT', `/teams/${tid}/members/${uid}`, { role_id: roleId })); }
+    function iamRemoveMember(tid, uid) { iamDo(() => iamCall('DELETE', `/teams/${tid}/members/${uid}`)); }
+    function iamCreateTeam() {
+      const name = document.getElementById('iam-team-name'), desc = document.getElementById('iam-team-desc');
+      iamDo(async () => { await iamCall('POST', '/admin/api/iam/teams', { name: name.value, description: desc.value }); name.value = ''; desc.value = ''; }, 'iam-team-msg');
+    }
+    function iamRenameTeam(tid) {
+      const t = _iam.teams.find(x => x.id === tid);
+      const name = prompt('Team name', t.name);
+      if (name) iamDo(() => iamCall('PATCH', `/admin/api/iam/teams/${tid}`, { name, description: t.description || '' }), 'iam-team-msg');
+    }
+    function iamDeleteTeam(tid) {
+      const t = _iam.teams.find(x => x.id === tid);
+      if (confirm(`Delete team "${t.name}"? Its ${t.case_count} case(s) go back to their creators and stop being shared.`)) iamDo(() => iamCall('DELETE', `/admin/api/iam/teams/${tid}`), 'iam-team-msg');
+    }
+    function iamCreateRole() {
+      const name = document.getElementById('iam-role-name');
+      iamDo(async () => { await iamCall('POST', '/admin/api/iam/roles', { name: name.value, permissions: ['case.view', 'export'] }); name.value = ''; }, 'iam-role-msg');
+    }
+    function iamDeleteRole(rid) {
+      if (confirm('Delete this role?')) iamDo(() => iamCall('DELETE', `/admin/api/iam/roles/${rid}`), 'iam-role-msg');
+    }
+    function iamToggle(rid, perm, on) {
+      const role = _iam.roles.find(r => r.id === rid);
+      const perms = new Set(role.permissions); on ? perms.add(perm) : perms.delete(perm);
+      iamDo(() => iamCall('PATCH', `/admin/api/iam/roles/${rid}`, { name: role.name, description: role.description || '', permissions: [...perms] }), 'iam-role-msg');
+    }
+    async function fetchAudit() {
+      const u = document.getElementById('iam-act-user').value, t = document.getElementById('iam-act-team').value;
+      const qs = new URLSearchParams({ limit: '300' }); if (u) qs.set('user_id', u); if (t) qs.set('team_id', t);
+      const r = await fetch('/admin/api/audit?' + qs).catch(() => null);
+      const rows = r?.ok ? await r.json() : [];
+      document.getElementById('iam-audit').innerHTML = rows.map(e => `<tr><td style="white-space:nowrap">${esc((e.at || '').slice(0, 19).replace('T', ' '))}</td>
+        <td>${esc(e.username)}</td><td>${esc(e.action)}</td><td>${esc(e.target)}</td><td style="color:var(--muted)">${esc(e.detail)}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="empty">NOTHING RECORDED YET</td></tr>';
+    }
+
     /* ── Assistant (team AI provider) ── */
     let _llm = null;
     async function fetchLlm() {
@@ -810,6 +1017,19 @@
       document.getElementById('llm-models').innerHTML = (p.models || []).map(m => `<option value="${esc(m)}">`).join('');
       document.getElementById('llm-model').placeholder = p.default_model ? `empty = ${p.default_model}` : 'model name (required)';
     }
+    async function llmLoadModels() {
+      const hint = document.getElementById('llm-model-h');
+      const body = { provider: document.getElementById('llm-prov').value, instance: true,
+        base_url: document.getElementById('llm-url').value.trim() };
+      const key = document.getElementById('llm-key').value;
+      if (key) body.api_key = key;
+      hint.textContent = 'Asking the provider for its models';
+      const r = await fetch('/llm/models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+      const d = r ? await r.json().catch(() => ({})) : {};
+      if (!r?.ok || !d.ok) { hint.textContent = (typeof d.detail === 'string' && d.detail) || 'Could not list the models.'; return; }
+      document.getElementById('llm-models').innerHTML = d.models.map(m => `<option value="${esc(m)}">`).join('');
+      hint.textContent = `${d.models.length} models available to this key. Click the model field to pick one.`;
+    }
     async function llmSave() {
       const msg = document.getElementById('llm-msg');
       const body = {
@@ -833,7 +1053,7 @@
     }
 
     /* ── Tab switcher ── */
-    const TABS = ['logs', 'users', 'changelog', 'assistant', 'system'];
+    const TABS = ['logs', 'users', 'changelog', 'access', 'assistant', 'system'];
     function showTab(name) {
       for (const t of TABS) {
         document.getElementById('panel-' + t).hidden = name !== t;

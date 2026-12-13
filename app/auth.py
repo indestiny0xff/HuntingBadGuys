@@ -230,6 +230,22 @@ def _api_key_from_request(request: Request) -> str | None:
     return request.headers.get("x-api-key") or None
 
 
+# POST endpoints that only read: a read-only key may call them.
+_READ_ONLY_POSTS = frozenset({"/query", "/feed/query", "/public/query"})
+
+
+def _read_only_allowed(request: Request) -> bool:
+    """A read-only API key may only issue requests that change nothing. This
+    is checked here, once, so a route that forgets a permission check still
+    cannot be written to with such a key."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return True
+    path = request.url.path
+    if path.startswith("/api/v1"):
+        path = path[len("/api/v1") :]
+    return path in _READ_ONLY_POSTS
+
+
 async def get_current_user(request: Request, _s: str | None = Cookie(default=None)) -> UserInDB:
     """Resolve the caller from an API key header or the session cookie."""
     token = _api_key_from_request(request)
@@ -242,6 +258,12 @@ async def get_current_user(request: Request, _s: str | None = Cookie(default=Non
             )
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
         request.state.api_key_id = key.id
+        request.state.api_scope = key.scope
+        if key.scope == "read" and not _read_only_allowed(request):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This API key is read-only",
+            )
         # Audit trail: one line per key-authenticated request (visible in /admin logs).
         log.info(
             "API_KEY user=%s key=%s ip=%s %s %s",
@@ -455,6 +477,7 @@ def _key_public(key) -> ApiKeyPublic:
         prefix=key.prefix,
         created_at=key.created_at,
         last_used_at=key.last_used_at,
+        scope=key.scope,
     )
 
 
@@ -470,7 +493,7 @@ async def create_api_key(
 ) -> dict:
     """Create an API key. The `key` field is returned once and never again."""
     try:
-        key, token = await apikeys.create(current_user.id, req.name)
+        key, token = await apikeys.create(current_user.id, req.name, req.scope)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     log.info("API key created: %s (%s)", _sl(current_user.username), key.prefix)
@@ -494,13 +517,16 @@ async def logout(response: Response) -> dict:
 
 
 @router.get("/me")
-async def me(current_user: UserInDB = Depends(get_current_user)) -> UserPublic:
+async def me(request: Request, current_user: UserInDB = Depends(get_current_user)) -> UserPublic:
+    from . import iam
+
     return UserPublic(
         id=current_user.id,
         username=current_user.username,
         created_at=current_user.created_at,
         is_admin=is_admin(current_user),
         auth_provider=current_user.auth_provider,
+        **iam.profile(current_user, request),
     )
 
 

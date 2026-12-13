@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from .. import db as _db_module
+from .. import iam
 from ..auth import get_current_user
 from ..config import settings
 from ..models import AlertNotification, AlertRule, AlertRuleCreate, UserInDB
@@ -43,6 +44,7 @@ async def create_alert(
     req: AlertRuleCreate,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
+    iam.authorize_scope(current_user, None, req.case_id, "alert.manage")
     store = _store_for(current_user.id)
     alerts = _alerts_for(current_user.id)
     now = datetime.now(timezone.utc)
@@ -108,6 +110,7 @@ async def delete_alert(
     alert_id: str,
     current_user: UserInDB = Depends(get_current_user),
 ) -> dict[str, str]:
+    iam.require_any(current_user, None, "alert.manage")
     _alerts_for(current_user.id).pop(alert_id, None)
     asyncio.create_task(_db_module.get_db().delete_alert(current_user.id, alert_id))
     return {"status": "ok"}
@@ -148,6 +151,7 @@ async def test_alert(
     alert_id: str,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
+    iam.require_any(current_user, None, "alert.manage")
     alerts = _alerts_for(current_user.id)
     alert = alerts.get(alert_id)
     if not alert:

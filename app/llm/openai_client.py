@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -14,6 +15,13 @@ from .base import LLMError, LLMReply, ToolCall, ToolResult
 
 log = logging.getLogger(__name__)
 
+# How servers say "this model cannot take tools" (OpenRouter, Ollama, vLLM, ...).
+_NO_TOOLS = re.compile(
+    r"support tool use|does not support tools|tools? (is|are) not supported"
+    r"|function call(ing)? is not supported|tool choice .* not supported",
+    re.IGNORECASE,
+)
+
 
 class OpenAIClient:
     provider = "openai"
@@ -21,6 +29,9 @@ class OpenAIClient:
     def __init__(self, api_key: str, model: str, base_url: str, provider: str = "openai") -> None:
         self.provider = provider
         self.model = model
+        # Set when the model turned out not to accept tools: later turns stop
+        # sending them and the runner tells the analyst.
+        self.tools_unsupported = False
         self._url = base_url.rstrip("/") + "/chat/completions"
         headers = {"Content-Type": "application/json"}
         if api_key:
@@ -51,7 +62,7 @@ class OpenAIClient:
             "model": self.model,
             "messages": [{"role": "system", "content": system}, *messages],
         }
-        if tools:
+        if tools and not self.tools_unsupported:
             body["tools"] = [
                 {
                     "type": "function",
@@ -63,21 +74,17 @@ class OpenAIClient:
                 }
                 for t in tools
             ]
-        try:
-            resp = await self._client.post(self._url, json=body)
-        except httpx.TimeoutException as exc:
-            raise LLMError("The provider did not answer in time.") from exc
-        except httpx.HTTPError as exc:
-            raise LLMError("Could not reach the provider.") from exc
+        resp = await self._post(body)
+        detail = self._error_detail(resp)
+        if resp.status_code in (400, 404, 422) and "tools" in body and _NO_TOOLS.search(detail):
+            # The model exists but cannot call tools: answer from the evidence
+            # digest alone rather than failing the run.
+            self.tools_unsupported = True
+            body.pop("tools")
+            resp = await self._post(body)
+            detail = self._error_detail(resp)
 
         if resp.status_code >= 400:
-            detail = ""
-            try:
-                err = resp.json().get("error")
-                detail = err.get("message", "") if isinstance(err, dict) else str(err or "")
-            except Exception:
-                pass
-            detail = detail[:300]
             if resp.status_code in (401, 403):
                 raise LLMError("The provider rejected the API key.")
             if resp.status_code == 404:
@@ -111,9 +118,13 @@ class OpenAIClient:
         stop = "tool_use" if calls else {"length": "max_tokens"}.get(finish, "end")
         if finish == "content_filter":
             stop = "refusal"
-        raw: dict[str, Any] = {"role": "assistant", "content": message.get("content") or ""}
-        if message.get("tool_calls"):
-            raw["tool_calls"] = message["tool_calls"]
+        # The assistant message goes back exactly as the server wrote it.
+        # Thinking models (DeepSeek, Kimi) reject the next turn of a tool loop
+        # when their `reasoning_content` is missing, and other servers add
+        # fields of their own; only empty optional fields are dropped.
+        raw: dict[str, Any] = {k: v for k, v in message.items() if v is not None}
+        raw["role"] = "assistant"
+        raw.setdefault("content", "")
         usage = data.get("usage") or {}
         return LLMReply(
             text=message.get("content") or "",
@@ -124,6 +135,25 @@ class OpenAIClient:
             output_tokens=int(usage.get("completion_tokens") or 0),
             model=data.get("model") or self.model,
         )
+
+    async def _post(self, body: dict[str, Any]) -> httpx.Response:
+        try:
+            return await self._client.post(self._url, json=body)
+        except httpx.TimeoutException as exc:
+            raise LLMError("The provider did not answer in time.") from exc
+        except httpx.HTTPError as exc:
+            raise LLMError("Could not reach the provider.") from exc
+
+    @staticmethod
+    def _error_detail(resp: httpx.Response) -> str:
+        if resp.status_code < 400:
+            return ""
+        try:
+            err = resp.json().get("error")
+            detail = err.get("message", "") if isinstance(err, dict) else str(err or "")
+        except Exception:
+            detail = ""
+        return detail[:300]
 
     async def close(self) -> None:
         await self._client.aclose()

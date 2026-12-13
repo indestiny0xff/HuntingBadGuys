@@ -262,6 +262,8 @@ class UserInDB(BaseModel):
     auth_provider: str = "local"  # "local" or "oidc"
     sso_subject: str | None = None
     is_admin: bool = False  # stored role; HUNTER_ADMIN_USERNAMES adds env-defined admins
+    # Personal role (see app.iam); None means the instance default.
+    role_id: str | None = None
 
 
 class ApiKey(BaseModel):
@@ -272,10 +274,12 @@ class ApiKey(BaseModel):
     prefix: str  # first characters of the key, for display
     created_at: str
     last_used_at: str | None = None
+    scope: str = "full"  # "full": the user's rights; "read": view and export only
 
 
 class ApiKeyCreate(BaseModel):
     name: str = Field(default="API key", max_length=80)
+    scope: str = Field(default="full", pattern="^(full|read)$")
 
 
 class ApiKeyPublic(BaseModel):
@@ -284,6 +288,7 @@ class ApiKeyPublic(BaseModel):
     prefix: str
     created_at: str
     last_used_at: str | None = None
+    scope: str = "full"
 
 
 class AdminUserCreate(UserCreate):
@@ -316,6 +321,9 @@ class UserPublic(BaseModel):
     created_at: str
     is_admin: bool = False
     auth_provider: str = "local"
+    role_id: str = ""
+    permissions: list[str] = []  # on the caller's own cases
+    teams: list[dict[str, Any]] = []  # [{id, name, role_id, permissions}]
 
 
 # ── Folders ──────────────────────────────────────────────────────────────────
@@ -343,12 +351,15 @@ class Case(BaseModel):
     notes_md: str = ""  # CTI report (markdown)
     report_title: str = ""
     report_updated_at: str | None = None
+    team_id: str | None = None  # owning team; None is a personal case
+    review: dict[str, Any] | None = None  # report review state (see app.reviews)
 
 
 class CaseCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=2000)
     folder_id: str | None = None
+    team_id: str | None = Field(default=None, max_length=64)
 
 
 class CasePatch(BaseModel):
@@ -359,6 +370,8 @@ class CasePatch(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     notes_md: str | None = None
     report_title: str | None = Field(default=None, max_length=200)
+    # Move the case to a team; null makes it personal again.
+    team_id: str | None = Field(default=None, max_length=64)
 
 
 class ReportUpdate(BaseModel):
@@ -426,6 +439,42 @@ class AlertNotification(BaseModel):
     results: list[dict] = []
 
 
+# ── Report review ────────────────────────────────────────────────────────────
+
+
+class ReviewRequest(BaseModel):
+    reviewers: list[str] = Field(min_length=1, max_length=10)
+    message: str = Field(default="", max_length=1000)
+
+
+class ReviewDecision(BaseModel):
+    decision: str = Field(pattern="^(approved|changes_requested)$")
+    comment: str = Field(default="", max_length=2000)
+
+
+# ── Teams and roles ──────────────────────────────────────────────────────────
+
+
+class TeamUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(default="", max_length=300)
+
+
+class RoleUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(default="", max_length=300)
+    permissions: list[str] = Field(default=[], max_length=40)
+
+
+class MemberUpdate(BaseModel):
+    role_id: str = Field(min_length=1, max_length=64)
+
+
+class UserRoleUpdate(BaseModel):
+    # None resets the account to the instance default role.
+    role_id: str | None = Field(default=None, max_length=64)
+
+
 # ── AI assistant ─────────────────────────────────────────────────────────────
 
 
@@ -445,6 +494,19 @@ class LLMRunCreate(BaseModel):
     agent: str = Field(min_length=2, max_length=50)
     scope: LLMScope
     question: str = Field(default="", max_length=4000)
+    # Id of a finished run of the caller: its question and answer are given to
+    # the agent so this run continues that analysis.
+    follow_up_of: str | None = Field(default=None, max_length=64)
+
+
+class LLMModelsRequest(BaseModel):
+    """List the models a provider key can use. Without `api_key` the stored
+    key is used (the caller's own, or the instance key with `instance`)."""
+
+    provider: str = Field(max_length=40)
+    api_key: str | None = Field(default=None, max_length=400)
+    base_url: str = Field(default="", max_length=300)
+    instance: bool = False
 
 
 class LLMSettingsUpdate(BaseModel):
@@ -518,3 +580,5 @@ class QueryRequest(BaseModel):
     query: str = Field(max_length=2000)
     ids: list[str] | None = None
     case_id: str | None = None
+    # Return analysed files in full instead of their summary (case or ids only).
+    full: bool = False

@@ -15,8 +15,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from .. import blobs, iam, repo, state
 from .. import db as _db
-from .. import state
 from ..config import settings
 from ..models import LLMScope, UserInDB
 from ..security import sanitize_for_log
@@ -52,44 +52,31 @@ def _now() -> str:
 # ── Scope resolution ──────────────────────────────────────────────────────────
 
 
-def _case_for(uid: str, case_id: str, team: bool) -> dict | None:
-    case = state._cases_for(uid).get(case_id)
-    if case is None and team:
-        for cases in state._user_cases.values():
-            if case_id in cases:
-                case = cases[case_id]
-                break
-    return case.model_dump() if case else None
-
-
-def _case_results(uid: str, case_id: str, team: bool) -> list[dict]:
-    """Results of a case: the caller's own, or team-wide for the shared report
-    (the same set ``/cases/{id}/report-results`` already exposes)."""
-    stores = state._stores.values() if team else [state._store_for(uid)]
-    return [r for store in stores for r in store.values() if r.get("case_id") == case_id]
-
-
 class _Scope:
     """Resolved scope: the results a run may read and how to describe them."""
 
-    def __init__(self, uid: str, scope: LLMScope) -> None:
-        self.uid = uid
+    def __init__(self, user: UserInDB, scope: LLMScope) -> None:
+        """Resolve and authorise the scope. Raises ScopeError, or the 403/404 of
+        ``app.iam`` when the caller may not run agents on it."""
+        self.uid = user.id
+        self.owner = user.id  # account holding the result (for stored patches)
         self.scope = scope
         self.case: dict | None = None
         self.results: list[dict] = []
         self.result: dict | None = None
         self.entry: dict | None = None
         self.title = ""
+        self.previous: dict | None = None  # finished run this one follows up on
         kind = scope.type
 
         if kind in ("result", "file"):
-            self.result = state._store_for(uid).get(scope.result_id or "")
-            if not self.result:
-                raise ScopeError("Result not found", 404)
+            self.owner, self.result = iam.authorize_result(
+                user, None, scope.result_id or "", "llm.run"
+            )
             self.results = [self.result]
             self.title = str(self.result.get("target", ""))
-            if self.result.get("case_id"):
-                self.case = _case_for(uid, self.result["case_id"], team=False)
+            case = repo.find_case(self.result.get("case_id"))[1]
+            self.case = case.model_dump() if case else None
             if kind == "file":
                 self.entry = next(
                     (e for e in self.result.get("efa") or [] if e.get("path") == scope.path), None
@@ -103,14 +90,20 @@ class _Scope:
 
         if not scope.case_id:
             if kind == "node":
+                iam.require_any(user, None, "llm.run")
                 self.title = str((scope.node or {}).get("label", "node"))[:120]
                 return
             raise ScopeError("Select a case first")
-        team = kind == "report"
-        self.case = _case_for(uid, scope.case_id, team)
-        if not self.case:
-            raise ScopeError("Case not found", 404)
-        self.results = _case_results(uid, scope.case_id, team)
+        if kind == "report" and settings.iam_shared_reports:
+            # Reports are shared instance-wide in this mode (see routes/store.py).
+            iam.require_any(user, None, "llm.run")
+            case = repo.find_case(scope.case_id)[1]
+            if case is None:
+                raise ScopeError("Case not found", 404)
+        else:
+            _, case = iam.authorize_case(user, None, scope.case_id, "llm.run")
+        self.case = case.model_dump()
+        self.results = [r for _, r in repo.case_results(scope.case_id)]
         if not self.results and kind != "node":
             raise ScopeError("This case has no results yet. Scan a target into it first.")
         name = self.case.get("name", "")
@@ -223,9 +216,13 @@ async def _prepare(run: dict, agent: agents_mod.Agent, scope: _Scope) -> None:
     if result.get("error"):
         step["detail"] = f"radare2: {result['error']}"
     # Keep the disassembly like the DDV button does, so it is not recomputed.
-    await _db.get_db().patch_result(
-        scope.uid, str((scope.result or {}).get("_id")), {"efa": (scope.result or {}).get("efa")}
-    )
+    stored = scope.result or {}
+    rid = str(stored.get("_id"))
+    lean = await blobs.put(rid, scope.entry)
+    stored["efa"] = [
+        lean if e.get("path") == scope.entry.get("path") else e for e in stored.get("efa") or []
+    ]
+    await _db.get_db().patch_result(scope.owner, rid, {"efa": stored["efa"]})
 
 
 def _request_text(agent: agents_mod.Agent, scope: _Scope, question: str, evidence: dict) -> str:
@@ -235,6 +232,17 @@ def _request_text(agent: agents_mod.Agent, scope: _Scope, question: str, evidenc
             "<selected_text>\n"
             + ctx.clip_text(scope.scope.selection, 20_000)
             + "\n</selected_text>"
+        )
+    if scope.previous:
+        # The agent is stateless between runs: a follow-up carries the earlier
+        # exchange so the analyst can drill into an answer without restating it.
+        earlier = scope.previous
+        parts.append(
+            "<previous_analysis>\n<question>"
+            + (earlier.get("question") or f"Standard {earlier.get('agent_label', '')} analysis")
+            + "</question>\n<answer>\n"
+            + ctx.clip_text(earlier.get("output_md") or "", 30_000)
+            + "\n</answer>\n</previous_analysis>"
         )
     request = question.strip() or f"Run your {agent.label.lower()} analysis on this evidence."
     parts.append(f"<request>\n{request}\n</request>")
@@ -246,6 +254,9 @@ async def _execute(run: dict, agent: agents_mod.Agent, scope: _Scope, cfg: Resol
     client = None
     try:
         client = build_client(cfg.provider, cfg.model, cfg.api_key, cfg.base_url, cfg.effort)
+        if scope.entry is not None:
+            # The result holds a summary of the file; the agent works on all of it.
+            scope.entry = await blobs.full_entry(str((scope.result or {}).get("_id")), scope.entry)
         await _prepare(run, agent, scope)
         evidence = scope.evidence(settings.llm_max_context_chars)
         toolbox = Toolbox(scope.results, list(agent.tools))
@@ -261,6 +272,15 @@ async def _execute(run: dict, agent: agents_mod.Agent, scope: _Scope, cfg: Resol
             run["input_tokens"] += reply.input_tokens
             run["output_tokens"] += reply.output_tokens
             run["model"] = reply.model or run["model"]
+            if tools and getattr(client, "tools_unsupported", False):
+                tools = []
+                run["steps"].append(
+                    {
+                        "tool": "notice",
+                        "detail": "This model cannot call tools: answered from the evidence digest only",
+                        "ok": False,
+                    }
+                )
             if reply.stop == "refusal":
                 run["status"] = "refused"
                 run["error"] = reply.text or "The provider's safety system declined this request."
@@ -324,20 +344,35 @@ async def _execute(run: dict, agent: agents_mod.Agent, scope: _Scope, cfg: Resol
         )
 
 
+def _stored_scope(scope: LLMScope) -> dict:
+    """Scope kept with the run: enough to show it and to run a follow-up."""
+    out = scope.model_dump(exclude={"selection", "node"}, exclude_none=True)
+    if scope.node:
+        out["node"] = ctx.compact(scope.node, 300, 40)
+    return out
+
+
 async def start(
-    user: UserInDB, agent: agents_mod.Agent, scope: LLMScope, question: str, cfg: Resolved
+    user: UserInDB,
+    agent: agents_mod.Agent,
+    scope: LLMScope,
+    question: str,
+    cfg: Resolved,
+    previous: dict | None = None,
 ) -> dict:
     """Validate the scope, record the run and launch it in the background."""
     if scope.type not in agent.scopes:
         raise ScopeError(f"The '{agent.label}' agent does not work on a {scope.type}.")
-    resolved = _Scope(user.id, scope)
+    resolved = _Scope(user, scope)
+    resolved.previous = previous
     run: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "agent": agent.name,
         "agent_label": agent.label,
-        "scope": scope.model_dump(exclude={"node", "selection"}, exclude_none=True),
+        "scope": _stored_scope(scope),
         "title": resolved.title,
         "question": question.strip(),
+        "follow_up_of": previous["id"] if previous else None,
         "status": "running",
         "created_at": _now(),
         "finished_at": None,

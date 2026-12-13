@@ -75,7 +75,7 @@ def get(key_id: str) -> ApiKey | None:
     return _keys.get(key_id)
 
 
-async def create(user_id: str, name: str) -> tuple[ApiKey, str]:
+async def create(user_id: str, name: str, scope: str = "full") -> tuple[ApiKey, str]:
     """Create a key for `user_id`. Returns the record and the plaintext key
     (the only time it is available)."""
     from . import db as _db
@@ -90,6 +90,7 @@ async def create(user_id: str, name: str) -> tuple[ApiKey, str]:
         key_hash=_hash(token),
         prefix=token[:12],
         created_at=datetime.now(timezone.utc).isoformat(),
+        scope="read" if scope == "read" else "full",
     )
     register(key)
     _save_keys()

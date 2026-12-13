@@ -185,6 +185,17 @@ async def delete(owner: str) -> bool:
     return existed
 
 
+def stored_key(owner: str, provider: str) -> tuple[str, str] | None:
+    """(api key, base URL) saved by `owner` for `provider`, when readable."""
+    cfg = _configs.get(owner)
+    if not cfg or cfg.get("provider") != provider:
+        return None
+    key = _decrypt(cfg.get("api_key_enc", ""))
+    if key is None:
+        return None
+    return key, cfg.get("base_url", "")
+
+
 def _resolved(cfg: dict[str, Any], source: str) -> Resolved | None:
     if not _usable(cfg):
         return None

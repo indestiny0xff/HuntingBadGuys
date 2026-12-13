@@ -290,7 +290,10 @@ async def test_postgres_db_delete_result_calls_pool():
 
     db = db_module._PostgresDB(mock_pool)
     await db.delete_result("uid1", "result-id-1")
-    mock_conn.execute.assert_called_once()
+    # The result row and its file-analysis blobs.
+    statements = [c.args[0] for c in mock_conn.execute.call_args_list]
+    assert len(statements) == 2
+    assert "result_blobs" in statements[0] and "DELETE FROM results" in statements[1]
 
 
 @pytest.mark.asyncio

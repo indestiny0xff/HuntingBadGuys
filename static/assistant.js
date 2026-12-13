@@ -13,7 +13,7 @@
 
   const S = {
     status: null, scope: null, agent: null, tab: 'run', run: null,
-    pollT: null, history: [], histAll: false, username: '',
+    pollT: null, history: [], histAll: false, username: '', models: {}, mine: null,
   };
 
   const $ = id => document.getElementById(id);
@@ -60,6 +60,8 @@
     });
     $('ai-body').addEventListener('click', onBodyClick);
     $('ai-body').addEventListener('change', onBodyChange);
+    $('ai-body').addEventListener('keydown', onBodyKey);
+    $('ai-body').addEventListener('input', e => { if (e.target.id === 'ai-model-filter') fillModels(); });
 
     const g = document.createElement('div');
     g.id = 'guide-pop';
@@ -154,6 +156,23 @@
       + '<div class="ai-scope-sub">' + h(sub) + '</div></div></div>';
   }
 
+  // A case also offers the agents that work on its graph: the graph is another
+  // view of the same case, and hiding them until the graph is open made them
+  // hard to find.
+  function agentsFor(type) {
+    const types = type === 'case' ? ['case', 'graph'] : [type];
+    return S.status.agents.filter(a => a.scopes.some(x => types.includes(x)));
+  }
+
+  // Scope an agent actually runs on when it was picked from a case.
+  function scopeFor(agentId, scope) {
+    const sc = Object.assign({}, scope);
+    delete sc.label;
+    const a = S.status.agents.find(x => x.id === agentId);
+    if (a && sc.type === 'case' && !a.scopes.includes('case') && a.scopes.includes('graph')) sc.type = 'graph';
+    return sc;
+  }
+
   function renderRun() {
     const body = $('ai-body');
     const st = S.status;
@@ -172,7 +191,7 @@
       body.innerHTML = html;
       return;
     }
-    const agents = st.agents.filter(a => a.scopes.includes(S.scope.type));
+    const agents = agentsFor(S.scope.type);
     if (!agents.some(a => a.id === S.agent)) S.agent = agents.length ? agents[0].id : null;
     html += scopeHtml(S.scope);
     if (S.scope.selection) {
@@ -193,13 +212,27 @@
 
   async function startRun() {
     const q = $('ai-question') ? $('ai-question').value : '';
-    const sc = Object.assign({}, S.scope);
-    delete sc.label;
+    const sc = scopeFor(S.agent, S.scope);
     const err = $('ai-run-err');
     try {
       S.run = await api('/llm/runs', { method: 'POST', body: { agent: S.agent, scope: sc, question: q } });
     } catch (e) {
       if (err) err.innerHTML = '<div class="ai-callout err">' + h(e.message) + '</div>';
+      return;
+    }
+    renderRunView();
+    poll();
+    refreshStatus();
+  }
+
+  async function followUp() {
+    const prev = S.run, box = $('ai-follow-q');
+    const q = box ? box.value.trim() : '';
+    if (!prev || !q) { if (box) box.focus(); return; }
+    try {
+      S.run = await api('/llm/runs', { method: 'POST', body: { agent: prev.agent, scope: prev.scope, question: q, follow_up_of: prev.id } });
+    } catch (e) {
+      $('ai-follow-err').innerHTML = '<div class="ai-callout err">' + h(e.message) + '</div>';
       return;
     }
     renderRunView();
@@ -243,6 +276,7 @@
       + '<b>' + h(run.agent_label || run.agent) + '</b><span class="ai-badge ' + h(run.status) + '">' + h(run.status) + '</span></div>'
       + scopeHtml(Object.assign({ label: run.title }, run.scope));
     if (run.question) html += '<div class="ai-help"><b style="color:var(--dim)">Asked:</b> ' + h(run.question) + '</div>';
+    if (run.follow_up_of) html += '<div class="ai-row"><span class="ai-chip">Follow-up</span><button class="btn btn-sm" data-act="hist-open" data-id="' + h(run.follow_up_of) + '">View the earlier answer</button></div>';
     if (steps) html += '<div class="ai-steps">' + steps + '</div>';
     if (run.status === 'running') {
       html += '<div class="ai-working"><span class="ai-spin"></span>'
@@ -263,8 +297,13 @@
     if (S.run !== run || S.tab !== 'run') return;
     const tokens = (run.input_tokens || run.output_tokens)
       ? ' · ' + (run.input_tokens || 0).toLocaleString() + ' in / ' + (run.output_tokens || 0).toLocaleString() + ' out tokens' : '';
-    html += '<div class="ai-meta">' + h(run.model || '') + tokens + ' · ' + h(fmtDate(run.finished_at || run.created_at)) + '</div>'
+    const secs = Math.round((new Date(run.finished_at) - new Date(run.created_at)) / 1000);
+    const took = secs > 0 ? ' · ' + (secs >= 90 ? Math.round(secs / 60) + ' min' : secs + ' s') : '';
+    html += '<div class="ai-meta">' + h(run.model || '') + tokens + took + ' · ' + h(fmtDate(run.finished_at || run.created_at)) + '</div>'
       + '<div class="ai-out md-preview" id="ai-out">' + mdToHtml(run.output_md) + '</div>'
+      + '<div class="ai-field ai-follow"><label class="ai-label" for="ai-follow-q">Ask a follow-up</label>'
+      + '<div class="ai-follow-row"><textarea class="ai-textarea" id="ai-follow-q" rows="2" maxlength="4000" placeholder="Dig into this answer: why, how sure are you, what about..."></textarea>'
+      + '<button class="ai-run-btn" data-act="follow">Ask</button></div><div id="ai-follow-err"></div></div>'
       + '<div class="ai-actions"><button class="btn btn-sm" data-act="copy">Copy markdown</button>'
       + (run.scope && run.scope.case_id ? '<button class="btn btn-sm" data-act="to-report">Add to publication</button>' : '')
       + '<button class="btn btn-sm" data-act="download">Download .md</button>'
@@ -327,6 +366,7 @@
     const st = S.status;
     let mine = null;
     try { mine = (await api('/llm/settings')).settings; } catch (e) { /* none */ }
+    S.mine = mine;
     const cur = mine || { provider: 'anthropic', model: '', base_url: '', effort: 'high' };
     const using = st.configured
       ? '<div class="ai-callout ok"><b>Ready</b>Runs use ' + h(st.provider_label) + ' (' + h(st.model) + ') with '
@@ -349,7 +389,10 @@
       + '<div class="ai-field"><label class="ai-label" for="ai-key">API key</label>'
       + '<input class="ai-input" id="ai-key" type="password" autocomplete="off" placeholder="' + (mine && mine.has_key ? 'stored (' + h(mine.key_hint) + ') - leave empty to keep it' : 'paste your key') + '"></div>'
       + '<div class="ai-field"><label class="ai-label" for="ai-model">Model</label>'
-      + '<input class="ai-input" id="ai-model" list="ai-models" value="' + h(cur.model) + '" autocomplete="off"><datalist id="ai-models"></datalist><small id="ai-model-h"></small></div>'
+      + '<input class="ai-input" id="ai-model-filter" type="search" placeholder="Filter the model list" style="display:none;margin-bottom:.3rem" aria-label="Filter models">'
+      + '<div class="ai-follow-row"><select class="ai-select" id="ai-model-sel" style="display:none" aria-label="Model"></select>'
+      + '<input class="ai-input" id="ai-model" value="' + h(cur.model) + '" autocomplete="off">'
+      + '<button class="btn btn-sm" data-act="load-models" style="white-space:nowrap">Load models</button></div><small id="ai-model-h"></small></div>'
       + '<div class="ai-field" id="ai-effort-f"><label class="ai-label" for="ai-effort">Reasoning effort</label><select class="ai-select" id="ai-effort">'
       + ['low', 'medium', 'high', 'xhigh', 'max'].map(e => '<option' + (e === cur.effort ? ' selected' : '') + '>' + e + '</option>').join('')
       + '</select><small>Higher effort reads more of the evidence and costs more tokens. High suits most investigations.</small></div>'
@@ -369,9 +412,54 @@
     const p = S.status.providers.find(x => x.id === sel.value) || {};
     $('ai-url-f').style.display = p.custom_url ? '' : 'none';
     $('ai-effort-f').style.display = p.effort ? '' : 'none';
-    $('ai-models').innerHTML = (p.models || []).map(m => '<option value="' + h(m) + '">').join('');
     $('ai-model').placeholder = p.default_model || 'model name as the provider expects it';
-    $('ai-model-h').textContent = p.default_model ? 'Leave empty for ' + p.default_model + '.' : 'Required for this provider.';
+    $('ai-model-h').textContent = (p.default_model ? 'Leave empty for ' + p.default_model + '. ' : 'Required for this provider. ')
+      + 'Load models lists what your key can use.';
+    fillModels();
+    // A key is already known for this provider: fetch its models without asking.
+    const known = (S.mine && S.mine.provider === sel.value && S.mine.usable)
+      || (S.status.configured && S.status.provider === sel.value) || $('ai-key').value;
+    if (!S.models[sel.value] && known && (!p.custom_url || $('ai-url').value)) loadModels(true);
+  }
+
+  async function loadModels(silent) {
+    const prov = $('ai-prov').value, hint = $('ai-model-h');
+    const body = { provider: prov };
+    if ($('ai-key').value) body.api_key = $('ai-key').value;
+    if ($('ai-url').value.trim()) body.base_url = $('ai-url').value.trim();
+    if (!silent) hint.textContent = 'Asking the provider for its models';
+    let r;
+    try { r = await api('/llm/models', { method: 'POST', body }); } catch (e) { r = { ok: false, detail: e.message }; }
+    if (!$('ai-prov') || $('ai-prov').value !== prov) return;
+    if (!r.ok) { if (!silent) hint.textContent = r.detail || 'Could not list the models.'; return; }
+    S.models[prov] = r.models || [];
+    if (!S.models[prov].length && !silent) hint.textContent = 'The provider returned no models for this key.';
+    fillModels();
+  }
+
+  // Swap the free-text model field for a picker once the provider's list is known.
+  function fillModels() {
+    const sel = $('ai-model-sel'), inp = $('ai-model');
+    if (!sel) return;
+    const prov = $('ai-prov').value;
+    const p = S.status.providers.find(x => x.id === prov) || {};
+    const list = S.models[prov] || [];
+    if (!list.length) { sel.style.display = 'none'; inp.style.display = ''; return; }
+    let cur = inp.value.trim();
+    if (!cur && !p.default_model) { cur = list[0]; inp.value = cur; }
+    // Aggregators list hundreds of models: a filter keeps the picker usable.
+    const filter = $('ai-model-filter');
+    filter.style.display = list.length > 25 ? '' : 'none';
+    const needle = filter.style.display === 'none' ? '' : filter.value.trim().toLowerCase();
+    const shown = list.filter(m => !needle || m.toLowerCase().includes(needle) || m === cur);
+    sel.innerHTML = (p.default_model ? '<option value="">Default (' + h(p.default_model) + ')</option>' : '')
+      + shown.map(m => '<option value="' + h(m) + '">' + h(m) + '</option>').join('')
+      + '<option value="__other">Type another name</option>';
+    const other = cur && !list.includes(cur);
+    sel.value = other ? '__other' : cur;
+    sel.style.display = '';
+    inp.style.display = other ? '' : 'none';
+    $('ai-model-h').textContent = (needle ? shown.length + ' of ' : '') + list.length + ' models available to this key.';
   }
 
   async function saveSettings() {
@@ -384,6 +472,7 @@
     if (key) body.api_key = key;
     try {
       await api('/llm/settings', { method: 'PUT', body });
+      delete S.models[body.provider];
       await refreshStatus();
       renderSettings('<div class="ai-callout ok">Saved. Use Test connection to verify the key.</div>');
     } catch (e) { msg.innerHTML = '<div class="ai-callout err">' + h(e.message) + '</div>'; }
@@ -403,7 +492,27 @@
   }
 
   // ── Event delegation ──────────────────────────────────────────────────────
-  function onBodyChange(e) { if (e.target.id === 'ai-prov') syncProviderFields(); }
+  function onBodyChange(e) {
+    const id = e.target.id;
+    if (id === 'ai-prov') {
+      // A model name of the previous provider means nothing to the new one.
+      $('ai-model').value = S.mine && S.mine.provider === e.target.value ? (S.mine.model || '') : '';
+      syncProviderFields();
+    } else if (id === 'ai-model-sel') {
+      const inp = $('ai-model');
+      if (e.target.value === '__other') { inp.value = ''; inp.style.display = ''; inp.focus(); }
+      else { inp.value = e.target.value; inp.style.display = 'none'; }
+    } else if (id === 'ai-key' && e.target.value) {
+      delete S.models[$('ai-prov').value];
+      loadModels(true);
+    }
+  }
+
+  function onBodyKey(e) {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+    if (e.target.id === 'ai-question') { e.preventDefault(); startRun(); }
+    else if (e.target.id === 'ai-follow-q') { e.preventDefault(); followUp(); }
+  }
 
   async function onBodyClick(e) {
     const el = e.target.closest('[data-act]');
@@ -413,6 +522,8 @@
     else if (act === 'agent') { S.agent = el.dataset.id; const q = $('ai-question') ? $('ai-question').value : ''; renderRun(); if ($('ai-question')) $('ai-question').value = q; }
     else if (act === 'drop-selection') { delete S.scope.selection; renderRun(); }
     else if (act === 'run') { el.disabled = true; el.textContent = 'Starting'; await startRun(); }
+    else if (act === 'follow') followUp();
+    else if (act === 'load-models') loadModels(false);
     else if (act === 'back') { stopPoll(); S.run = null; S.scope ? renderRun() : setTab('history'); }
     else if (act === 'copy' && run) { try { await navigator.clipboard.writeText(run.output_md); showToast('Copied'); } catch (x) { showToast('Copy failed'); } }
     else if (act === 'download' && run) {
@@ -448,14 +559,14 @@
   }
 
   const Entry = {
-    openCase(id) { open({ type: 'case', case_id: id, label: caseName(id) || 'Case' }); },
-    openResult(id, label) { open({ type: 'result', result_id: id, label: label || resultLabel(id) }); },
+    openCase(id) { return open({ type: 'case', case_id: id, label: caseName(id) || 'Case' }); },
+    openResult(id, label) { return open({ type: 'result', result_id: id, label: label || resultLabel(id) }); },
     openFile(resultId, path, subPath) {
-      open({ type: 'file', result_id: resultId, path: path, sub_path: subPath || undefined, label: resultLabel(resultId) });
+      return open({ type: 'file', result_id: resultId, path: path, sub_path: subPath || undefined, label: resultLabel(resultId) });
     },
     openGraph() {
       if (typeof activeCaseId === 'undefined' || !activeCaseId) return;
-      open({ type: 'graph', case_id: activeCaseId, label: caseName(activeCaseId) });
+      return open({ type: 'graph', case_id: activeCaseId, label: caseName(activeCaseId) });
     },
     openNode(nodeId) {
       const g = typeof _graphData !== 'undefined' ? _graphData : null;
@@ -466,14 +577,14 @@
         const other = names[x.from === nodeId ? x.to : x.from] || {};
         return { relation: x.label, direction: x.from === nodeId ? 'out' : 'in', node: (other.group || '') + ':' + (other.label || '') };
       });
-      open({
+      return open({
         type: 'node', case_id: (typeof activeCaseId !== 'undefined' && activeCaseId) || undefined,
         label: meta.label || nodeId, node: { label: meta.label, type: meta.type, properties: meta, connections: links },
       });
     },
     openReport() {
       if (typeof activeCaseId === 'undefined' || !activeCaseId) return;
-      open({ type: 'report', case_id: activeCaseId, label: caseName(activeCaseId) });
+      return open({ type: 'report', case_id: activeCaseId, label: caseName(activeCaseId) });
     },
   };
 

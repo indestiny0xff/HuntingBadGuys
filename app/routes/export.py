@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Query as QParam
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from .. import __version__
+from .. import __version__, iam
 from ..auth import get_current_user
 from ..config import settings
 from ..models import UserInDB
@@ -258,7 +258,7 @@ def misp_event(case: dict | None, case_id: str, ind: dict[str, Any]) -> dict:
 async def export_case(
     case_id: str,
     format: str = QParam(default="json", pattern="^(json|csv|stix|misp)$"),
-    _: UserInDB = Depends(get_current_user),
+    current_user: UserInDB = Depends(get_current_user),
 ):
     """Indicators of a case as JSON, CSV, a STIX 2.1 bundle or a MISP event.
 
@@ -267,6 +267,10 @@ async def export_case(
     - stix: STIX 2.1 bundle (indicators + report) for OpenCTI and others
     - misp: MISP event JSON ready for PyMISP add_event / the REST API
     """
+    if settings.iam_shared_reports:
+        iam.require_any(current_user, None, "export")
+    else:
+        iam.authorize_case(current_user, None, case_id, "export")
     case, results = _case_results(case_id)
     if case is None and not results:
         raise HTTPException(status_code=404, detail="Case not found")

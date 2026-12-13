@@ -132,6 +132,13 @@ body.ai-off .ai-btn { display: none }
 .ai-out code { font-size: .72rem }
 .ai-actions { display: flex; gap: .35rem; flex-wrap: wrap; padding-top: .2rem; border-top: 1px solid var(--border); margin-top: .2rem; padding-top: .7rem }
 
+.ai-follow { border-top: 1px solid var(--border); padding-top: .7rem }
+.ai-follow-row { display: flex; gap: .45rem; align-items: stretch }
+.ai-follow-row .ai-textarea, .ai-follow-row .ai-input, .ai-follow-row .ai-select { flex: 1; min-width: 0 }
+.ai-follow-row .ai-textarea { min-height: 46px }
+.ai-follow-row .ai-run-btn { align-self: flex-end }
+.ai-follow + .ai-actions { border-top: 0; margin-top: 0; padding-top: 0 }
+
 /* History */
 .ai-hist { display: flex; flex-direction: column; gap: .3rem }
 .ai-hist-item {
@@ -200,3 +207,48 @@ body.ai-off .ai-btn { display: none }
 @media (prefers-reduced-motion: reduce) {
   #ai-drawer, #tour-hole, #tour-card { transition: none }
 }
+
+/* ── Roles: hide or disable what the caller's role does not allow ──────────
+   The server refuses these actions anyway; this only keeps the interface honest. */
+body.deny-scan-run #btn-analyse { opacity: .45; pointer-events: none }
+body.deny-scan-run .efi-btn, body.deny-scan-run .efa-btn,
+body.deny-case-write .card .delete-btn, body.deny-case-write .card .priv-btn,
+body.deny-llm-run .card .ai-btn, body.deny-llm-run #graph-overlay .ai-btn, body.deny-llm-run #report-overlay .ai-btn,
+body.deny-report-publish #report-publish-btn, body.deny-report-publish #report-unpublish-btn { display: none !important }
+
+.team-tag {
+  font-size: .54rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; flex-shrink: 0;
+  color: var(--cyan); border: 1px solid rgba(6, 182, 212, .4); border-radius: 4px; padding: .04rem .3rem
+}
+
+/* ── Teams / review dialog ── */
+#iam-modal { position: fixed; inset: 0; z-index: 8800; display: none; align-items: flex-start; justify-content: center; background: rgba(0, 0, 0, .6) }
+#iam-modal.open { display: flex }
+.iam-box { background: var(--surf); border: 1px solid var(--border2); border-radius: 12px; width: min(640px, 94vw); margin-top: 8vh; max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, .5) }
+.iam-head { display: flex; align-items: center; gap: .5rem; padding: .8rem 1rem; border-bottom: 1px solid var(--border) }
+.iam-head b { flex: 1; font-size: .9rem }
+.iam-body { padding: .9rem 1rem 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: .7rem }
+.iam-team { border: 1px solid var(--border); border-radius: 9px; padding: .7rem .8rem; display: flex; flex-direction: column; gap: .5rem; background: var(--bg) }
+.iam-team-h { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
+.iam-team-h b { font-size: .84rem; flex: 1 }
+.iam-table { width: 100%; border-collapse: collapse; font-size: .76rem }
+.iam-table td { padding: .3rem .4rem; border-top: 1px solid var(--border); vertical-align: middle }
+.iam-table .ai-select { padding: .25rem .4rem; font-size: .72rem }
+.rv-cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .3rem }
+.rv-state { font-size: .56rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; border-radius: 4px; padding: .08rem .36rem; border: 1px solid var(--border2); color: var(--dim); white-space: nowrap }
+.rv-state.rv-pending { color: var(--amber); border-color: rgba(245, 158, 11, .45) }
+.rv-state.rv-approved { color: var(--green); border-color: rgba(16, 185, 129, .45) }
+.rv-state.rv-changes_requested { color: var(--red); border-color: rgba(239, 68, 68, .45) }
+.rv-btn.rv-pending { color: var(--amber); border-color: rgba(245, 158, 11, .45) }
+.rv-btn.rv-approved { color: var(--green); border-color: rgba(16, 185, 129, .45) }
+.rv-btn.rv-changes_requested { color: var(--red); border-color: rgba(239, 68, 68, .45) }
+.rv-badge { display: inline-block; margin-left: .35rem; min-width: 1rem; padding: 0 .28rem; border-radius: 999px; background: var(--amber); color: #111; font-size: .6rem; font-weight: 800; line-height: 1rem; text-align: center }
+
+/* ── Edit lock and team workspace ── */
+.lock-banner { flex-shrink: 0; padding: .5rem 1rem; font-size: .76rem; font-weight: 600; line-height: 1.45; color: var(--amber); background: rgba(245, 158, 11, .1); border-bottom: 1px solid rgba(245, 158, 11, .4) }
+.report-locked #report-md, .report-locked #report-title { opacity: .75; cursor: not-allowed }
+.report-locked .dash-topbar .btn:not([onclick^="closeReport"]):not(#report-review-btn),
+.report-locked .dash-topbar .ai-btn { opacity: .4; pointer-events: none }
+.cw-row { display: flex; align-items: center; gap: .5rem; padding: .55rem .65rem; border: 1px solid var(--border); border-radius: 8px; margin-bottom: .4rem; background: var(--surf2); flex-wrap: wrap }
+.cw-title { font-weight: 600; font-size: .82rem; display: flex; align-items: center; gap: .4rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cw-meta { font-size: .66rem; color: var(--muted); margin-top: .1rem }

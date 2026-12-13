@@ -7,11 +7,9 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
+from .. import iam, repo
 from ..auth import get_current_user
 from ..models import UserInDB
-from ..state import (
-    _store_for,
-)
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -353,9 +351,12 @@ async def case_graph(
     case_id: str,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Relationship graph for all of the caller's results in a case."""
-    store = _store_for(current_user.id)
-    results = [r for r in store.values() if r.get("case_id") == case_id]
+    """Relationship graph of every result in a case the caller may view."""
+    if repo.find_case(case_id)[1] is not None:
+        iam.authorize_case(current_user, None, case_id, "case.view")
+        results = [r for _, r in repo.case_results(case_id)]
+    else:
+        results = repo.own_results(current_user.id, case_id)
     if not results:
         raise HTTPException(status_code=404, detail="No results found for this case")
     return JSONResponse(build_case_graph(results))

@@ -73,11 +73,12 @@ _THEME_CSS = (
     "color:var(--text,#e4ecf8);font:inherit;font-size:.75rem;padding:.42rem .6rem;border-radius:5px;cursor:pointer;text-align:left}"
     ".theme-list button:hover{background:var(--surf2,#0d1224)}"
     ".theme-list button.active{color:var(--accent);font-weight:600}"
-    # Light mode: the shared palette every page's variables map onto. index.html
-    # ships its own, more detailed light overrides on top of this.
-    "[data-theme=light]{--bg:#f5f0e8;--surf:#fdf9f3;--surf-s:#fdf9f3;--surf2:#ede8de;--surf3:#e3ddd2;"
-    "--border:#d3ccc0;--border2:#bfb8ac;--text:#1c1814;--muted:#7d7062;--dim:#4f4338;"
-    "--shadow:0 4px 24px rgba(0,0,0,.12);color-scheme:light}"
+    # Light mode: plain white with neutral greys, so the accent theme is the
+    # only colour, as in dark mode. Every page's variables map onto this
+    # palette; index.html ships more detailed light overrides on top.
+    "[data-theme=light]{--bg:#ffffff;--surf:#ffffff;--surf-s:#ffffff;--surf2:#f4f5f7;--surf3:#e9ebef;"
+    "--border:#e2e5ea;--border2:#cdd2da;--text:#0f172a;--muted:#6b7280;--dim:#475569;"
+    "--shadow:0 6px 20px rgba(15,23,42,.10);color-scheme:light}"
     "[data-theme=light] body{background:var(--bg);color:var(--text)}"
     "[data-theme=light] .theme-list{box-shadow:0 12px 30px rgba(0,0,0,.15)}"
     ".mode-btn{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-width:2.1rem}"
@@ -163,6 +164,15 @@ async def branding_css(theme: str | None = None) -> Response:
         # The black theme darkens the surfaces too, but only in dark mode so the
         # light palette stays readable when both are combined.
         + (":root:not([data-theme=light]){" + _BLACK_SURFACES + "}\n" if name == "black" else "")
+        # Its near-white accent would vanish on the white light mode: there the
+        # monochrome theme uses near-black instead.
+        + (
+            ":root[data-theme=light]{--accent:#111827;--accent2:#374151;--accent-rgb:17,24,39;"
+            "--accent-soft:rgba(17,24,39,.08);--accent-line:rgba(17,24,39,.4);"
+            "--accent-g:linear-gradient(135deg,#111827,#374151)}\n"
+            if name == "black"
+            else ""
+        )
     )
     return Response(css, media_type="text/css", headers={"Cache-Control": "no-cache"})
 

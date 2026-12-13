@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Query as QParam
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from .. import blobs, iam, repo
 from .. import db as _db_module
 from ..auth import get_current_user
 from ..config import settings
@@ -104,33 +105,41 @@ def _list_result(item: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
-def _build_public_results(slim: bool = True, viewer_id: str | None = None) -> list[dict[str, Any]]:
-    """Return results across all users, newest first.
+def _case_names() -> dict[str, dict[str, Any]]:
+    """case id -> names shown as tags on a result card."""
+    out: dict[str, dict[str, Any]] = {}
+    for uid, cases in _user_cases.items():
+        folders = _user_folders.get(uid, {})
+        for cid, case in cases.items():
+            folder = folders.get(case.folder_id) if case.folder_id else None
+            out[cid] = {"case_name": case.name, "folder_name": folder.name if folder else None}
+    return out
 
-    By default only non-private results are included (the public feed). When
-    *viewer_id* is given, that user's own private results are also included —
-    used by the authenticated Intel team feed."""
+
+def _build_public_results(
+    slim: bool = True, viewer: UserInDB | None = None, exclude: set[str] | None = None
+) -> list[dict[str, Any]]:
+    """Results across all users, newest first.
+
+    Without a viewer: the public feed, every non-private result. With a
+    viewer: the Intel team feed, filtered by ``iam.feed_visible``."""
+    scope = iam.feed_scope(viewer) if viewer else None
+    names = _case_names()
     out: list[dict[str, Any]] = []
     for uid, store in _stores.items():
-        user_cases = _user_cases.get(uid, {})
-        user_folders = _user_folders.get(uid, {})
-        case_meta: dict[str, dict] = {}
-        for cid, case in user_cases.items():
-            folder_name = None
-            if case.folder_id:
-                fol = user_folders.get(case.folder_id)
-                folder_name = fol.name if fol else None
-            case_meta[cid] = {"case_name": case.name, "folder_name": folder_name}
-
+        if exclude and uid in exclude:
+            continue
         for item in store.values():
-            if item.get("is_private", False) and uid != viewer_id:
+            if viewer is None:
+                if item.get("is_private", False):
+                    continue
+            elif not iam.feed_visible(viewer, uid, item, scope):
                 continue
             d: dict[str, Any] = _slim_result(item) if slim else dict(item)
-            # Attach case/folder names for tag display
-            cid = item.get("case_id")
-            if cid and cid in case_meta:
-                d["_case_name"] = case_meta[cid]["case_name"]
-                d["_folder_name"] = case_meta[cid]["folder_name"]
+            meta = names.get(item.get("case_id") or "")
+            if meta:
+                d["_case_name"] = meta["case_name"]
+                d["_folder_name"] = meta["folder_name"]
             out.append(d)
     out.sort(key=lambda x: x.get("scanned_at") or "", reverse=True)
     return out
@@ -201,14 +210,16 @@ async def feed_results(
     fields: str | None = QParam(default=None),
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Team feed for the Intel page: all users' non-private results plus the
-    viewer's own (incl. private), minus the bulk ingest account. Keeps
-    EFA/EFI/NT — the value-add over the public feed."""
+    """Team feed for the Intel page: the viewer's own scans and those filed
+    in the cases of its teams, private ones included; everything for an
+    administrator (see ``iam.feed_scope``). Minus the bulk ingest account.
+    Keeps EFA/EFI/NT, the value-add over the public feed."""
     limit = _cap_limit(limit, fields)
     offset = (page - 1) * limit
     compact = fields == "list"
     proj = None if compact else (_slim_result if slim else None)
     excluded = _feed_excluded_uids()
+    see_all, legacy, team_cases = iam.feed_scope(current_user)
     total, rows = await _db_module.get_db().get_feed_results_page(
         viewer_id=current_user.id,
         limit=limit,
@@ -216,32 +227,17 @@ async def feed_results(
         kind=kind,
         exclude_uids=excluded,
         compact=compact,
+        see_all=see_all,
+        include_public=legacy,
+        case_ids=sorted(team_cases),
     )
     if total or rows:
         results = [proj(r) for r in rows] if proj else rows
         return JSONResponse({"total": total, "page": page, "limit": limit, "results": results})
-    # Fallback: no DB (local/dev NullDB) — build from the in-memory stores.
-    excluded_set = set(excluded)
-    items: list[dict[str, Any]] = []
-    for uid, store in _stores.items():
-        if uid in excluded_set:
-            continue
-        user_cases = _user_cases.get(uid, {})
-        user_folders = _user_folders.get(uid, {})
-        for item in store.values():
-            if item.get("is_private", False) and uid != current_user.id:
-                continue
-            d = _slim_result(item) if slim else dict(item)
-            cid = item.get("case_id")
-            case = user_cases.get(cid) if cid else None
-            if case:
-                d["_case_name"] = case.name
-                fol = user_folders.get(case.folder_id) if case.folder_id else None
-                d["_folder_name"] = fol.name if fol else None
-            items.append(d)
+    # Fallback: no DB (local/dev NullDB): build from the in-memory stores.
+    items = _build_public_results(slim=slim, viewer=current_user, exclude=set(excluded))
     if kind:
         items = [r for r in items if r.get("kind") == kind]
-    items.sort(key=lambda x: x.get("scanned_at") or "", reverse=True)
     total = len(items)
     page_items = items[offset : offset + limit]
     if fields == "list":
@@ -284,12 +280,12 @@ async def public_result_detail(item_id: str) -> JSONResponse:
             if item.get("has_screenshot") and not item.get("screenshot"):
                 result = await _db_module.get_db().get_result(item_id)
                 if result:
-                    return JSONResponse(result)
-            return JSONResponse(item)
-    # Not in memory at all — fetch full data including screenshot from DB
+                    return JSONResponse(await blobs.hydrate(result))
+            return JSONResponse(await blobs.hydrate(item))
+    # Not in memory at all: fetch full data including screenshot from DB
     result = await _db_module.get_db().get_result(item_id)
     if result and not result.get("is_private", False):
-        return JSONResponse(result)
+        return JSONResponse(await blobs.hydrate(result))
     raise HTTPException(status_code=404, detail="Not found or private")
 
 
@@ -298,25 +294,23 @@ async def feed_result_detail(
     item_id: str,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Authed detail for the Intel page: full data (incl. screenshot) for any
-    non-private result OR any result the viewer owns (incl. their private ones)."""
-    for uid, store in _stores.items():
-        item = store.get(item_id)
-        if not item:
-            continue
-        if item.get("is_private", False) and uid != current_user.id:
+    """Authed detail for the Intel page: full data (incl. screenshot) of a
+    result the viewer has in its team feed."""
+    owner, item = repo.find_result(item_id)
+    if item is not None and owner is not None:
+        if not iam.feed_visible(current_user, owner, item):
             raise HTTPException(status_code=404, detail="Not found or private")
         if item.get("has_screenshot") and not item.get("screenshot"):
             result = await _db_module.get_db().get_result(item_id)
             if result:
-                return JSONResponse(result)
-        return JSONResponse(item)
-    # Not in memory (e.g. after a restart) — fall back to DB with the same
-    # visibility rule as the feed list: non-private to anyone, private only to
-    # its owner. (Plain get_result would 404 the viewer's own private results.)
-    result = await _db_module.get_db().get_result_for_viewer(item_id, current_user.id)
-    if result:
-        return JSONResponse(result)
+                return JSONResponse(await blobs.hydrate(result))
+        return JSONResponse(await blobs.hydrate(item))
+    # Not in memory (e.g. after a restart): the database only knows the owner
+    # and the private flag, so it can answer for the instance-wide mode only.
+    if iam.feed_scope(current_user)[1]:
+        result = await _db_module.get_db().get_result_for_viewer(item_id, current_user.id)
+        if result:
+            return JSONResponse(await blobs.hydrate(result))
     raise HTTPException(status_code=404, detail="Not found or private")
 
 
@@ -375,7 +369,7 @@ async def feed_query(
         query_validate(req.query)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Query syntax error: {exc}")
-    items = _build_public_results(slim=False, viewer_id=current_user.id)
+    items = _build_public_results(slim=False, viewer=current_user)
     if req.ids:
         id_set = set(req.ids)
         items = [r for r in items if r.get("_id") in id_set]
@@ -397,9 +391,10 @@ async def feed_phash_search(
         return bin(int(a, 16) ^ int(b, 16)).count("1")
 
     matches: list[dict] = []
+    scope = iam.feed_scope(current_user)
     for uid, store in _stores.items():
         for item in store.values():
-            if item.get("is_private", False) and uid != current_user.id:
+            if not iam.feed_visible(current_user, uid, item, scope):
                 continue
             stored = (item.get("screenshot_phash") or "").lower()
             if len(stored) != 16:

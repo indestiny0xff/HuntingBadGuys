@@ -7,8 +7,10 @@ collected from hostile infrastructure and is always treated as data.
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
+from .. import blobs
 from ..query.engine import filter_results
 from ..query.engine import validate as query_validate
 from . import context as ctx
@@ -162,17 +164,19 @@ class Toolbox:
             raise ToolFailure("Unknown result_id. Call list_results to see the valid ids.")
         return result
 
-    def _entry(self, args: dict) -> dict:
+    async def _entry(self, args: dict) -> dict:
+        """Full analysis of the file a tool call names. The result only holds a
+        summary of each file, so the heavy part is loaded here, when asked."""
         result = self._result(args)
         path = args.get("path")
         entry = next((e for e in result.get("efa") or [] if e.get("path") == path), None)
         if not entry:
             known = [e.get("path") for e in result.get("efa") or []][:40]
             raise ToolFailure(f"No analysed file at that path. Analysed files: {known}")
-        return entry
+        return await blobs.full_entry(str(result.get("_id", "")), entry)
 
-    def _functions(self, args: dict) -> list[dict]:
-        binary = ctx.find_binary(self._entry(args), args.get("sub_path"))
+    async def _functions(self, args: dict) -> list[dict]:
+        binary = ctx.find_binary(await self._entry(args), args.get("sub_path"))
         disasm = (binary or {}).get("disasm")
         if not disasm or disasm.get("error"):
             raise ToolFailure("This file has no disassembly.")
@@ -216,12 +220,13 @@ class Toolbox:
             "matches": [{"id": r.get("_id"), "target": r.get("target")} for r in hits[:200]],
         }
 
-    def _get_file_analysis(self, args: dict) -> Any:
-        return ctx.file_digest(self._entry(args), args.get("sub_path"), _MAX_OUT)
+    async def _get_file_analysis(self, args: dict) -> Any:
+        return ctx.file_digest(await self._entry(args), args.get("sub_path"), _MAX_OUT)
 
-    def _list_functions(self, args: dict) -> Any:
+    async def _list_functions(self, args: dict) -> Any:
         needle = str(args.get("contains") or "").lower()
-        fns = [f for f in self._functions(args) if needle in (f.get("name") or "").lower()]
+        functions = await self._functions(args)
+        fns = [f for f in functions if needle in (f.get("name") or "").lower()]
         return {
             "count": len(fns),
             "functions": [
@@ -231,12 +236,13 @@ class Toolbox:
             ],
         }
 
-    def _get_function(self, args: dict) -> Any:
+    async def _get_function(self, args: dict) -> Any:
         wanted = str(args.get("function", "")).strip().lower()
+        functions = await self._functions(args)
         fn = next(
             (
                 f
-                for f in self._functions(args)
+                for f in functions
                 if wanted in ((f.get("name") or "").lower(), (f.get("addr") or "").lower())
             ),
             None,
@@ -253,8 +259,8 @@ class Toolbox:
             "instruction_count": len(ops),
         }
 
-    def _search_strings(self, args: dict) -> Any:
-        entry = self._entry(args)
+    async def _search_strings(self, args: dict) -> Any:
+        entry = await self._entry(args)
         binary = ctx.find_binary(entry, args.get("sub_path")) or entry
         strings = (
             list(entry.get("strings_ascii") or [])
@@ -267,8 +273,9 @@ class Toolbox:
         hits = [s for s in strings if needle in str(s).lower()]
         return {"match_count": len(hits), "matches": ctx.compact(hits, 400, 200)}
 
-    def _get_java_class(self, args: dict) -> Any:
-        classes = ((self._entry(args).get("apk") or {}).get("jadx") or {}).get("classes") or []
+    async def _get_java_class(self, args: dict) -> Any:
+        entry = await self._entry(args)
+        classes = ((entry.get("apk") or {}).get("jadx") or {}).get("classes") or []
         wanted = str(args.get("class_path", ""))
         cls = next((c for c in classes if c.get("path") == wanted), None)
         if not cls:
@@ -281,6 +288,8 @@ class Toolbox:
             return f"Tool '{name}' is not available in this run.", True
         try:
             out = getattr(self, "_" + name)(args)
+            if inspect.isawaitable(out):
+                out = await out
         except ToolFailure as exc:
             return str(exc), True
         except Exception as exc:  # a malformed stored result must not kill the run

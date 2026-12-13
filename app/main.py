@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import __version__, apikeys, auth, browser, db, sso, state
+from . import __version__, apikeys, audit, auth, browser, db, iam, sso, state
 from .config import settings
 from .llm import config as llm_config
 from .llm import runner as llm_runner
@@ -34,6 +34,8 @@ from .routes import (
     public,
     store,
 )
+from .routes import iam as iam_routes
+from .routes import reviews as review_routes
 from .routes.analysis import _VOLATILE_HEADERS, _stable_headers_hash  # noqa: F401 (test imports)
 from .services import alert_svc, geoip_svc, screenshot_svc
 from .state import _stores, _target_indexes, _user_alerts  # noqa: F401 (test imports)
@@ -76,6 +78,12 @@ async def _hydrate_from_db() -> None:
         except Exception as exc:
             log.warning("Could not restore notifications for %s: %s", uid, exc)
 
+    for entry in data.get("audit", []):
+        audit.register(entry)
+    for raw in data.get("iam_roles", []):
+        iam.register_role(raw)
+    for raw in data.get("iam_teams", []):
+        iam.register_team(raw)
     for owner, cfg in data.get("llm_configs", {}).items():
         llm_config.register(owner, cfg)
     for uid, runs in data.get("llm_runs", {}).items():
@@ -112,7 +120,9 @@ async def lifespan(app: FastAPI):
     auth.load_users()
     apikeys.load_keys()
     llm_config.load_file()
+    iam.load_file()
     await db.init_db(settings.db_dsn)
+    await db.get_db().migrate_blobs()
     await _hydrate_from_db()
     await auth.bootstrap_admin()
     geoip_refresh = await geoip_svc.init(settings.geoip_db)
@@ -160,6 +170,8 @@ app.include_router(extraction.router)
 app.include_router(graph.router)
 app.include_router(export.router)
 app.include_router(llm.router)
+app.include_router(iam_routes.router)
+app.include_router(review_routes.router)
 
 # Versioned API: the same handlers mounted under /api/v1 for integrations
 # (API-key authenticated). The unprefixed paths stay for the web app.
@@ -175,6 +187,8 @@ for _r in (
     graph.router,
     export.router,
     llm.router,
+    iam_routes.router,
+    review_routes.router,
     admin.router,
 ):
     app.include_router(_r, prefix=API_PREFIX, include_in_schema=True)

@@ -37,13 +37,38 @@ async def blog_get(slug: str) -> JSONResponse:
     return JSONResponse(post)
 
 
+def settings_review_required() -> bool:
+    from ..config import settings
+
+    return settings.review_required
+
+
+def _require_publish(user: UserInDB, case_id: str | None) -> None:
+    from .. import iam, repo
+    from ..config import settings
+
+    if case_id and not settings.iam_shared_reports and repo.find_case(case_id)[1] is not None:
+        iam.authorize_case(user, None, case_id, "report.publish")
+    else:
+        iam.require_any(user, None, "report.publish")
+
+
 @router.post("/api/blog/posts", status_code=201)
 async def blog_create(
     req: BlogPostCreate,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Any authenticated user can publish (or upsert) a blog post from a report."""
+    """Publish (or update) a blog post from a report. Needs the publish
+    permission: on the case when reports follow their case, anywhere otherwise."""
     import re
+
+    _require_publish(current_user, req.case_id)
+    if req.is_published:
+        from .. import repo, reviews
+
+        reason = reviews.blocking_reason(repo.find_case(req.case_id)[1], current_user)
+        if reason and (req.case_id or settings_review_required()):
+            raise HTTPException(status_code=409, detail=reason)
 
     slug = re.sub(r"[^a-z0-9]+", "-", (req.slug or req.title).lower()).strip("-")[:80]
     if not slug:
@@ -70,6 +95,15 @@ async def blog_create(
     }
     await db.upsert_post(post)
     log.info("[%s] published blog post: %s", current_user.username, slug)
+    from .. import audit
+
+    audit.record(
+        current_user,
+        "report.publish" if req.is_published else "report.draft",
+        req.case_id,
+        req.title,
+        f"/blog/{slug}",
+    )
     return JSONResponse({"id": post_id, "slug": slug})
 
 
@@ -106,9 +140,14 @@ async def blog_unpublish(
     slug: str,
     current_user: UserInDB = Depends(get_current_user),
 ) -> dict[str, str]:
-    """Any authenticated user can unpublish a post (hide it from the public blog)."""
+    """Hide a post from the public blog. Needs the publish permission."""
+    existing = await _db_module.get_db().get_post_by_slug(slug)
+    _require_publish(current_user, (existing or {}).get("case_id"))
     ok = await _db_module.get_db().set_post_published(slug, False)
     if not ok:
         raise HTTPException(status_code=404, detail="Post not found")
     log.info("[%s] unpublished blog post: %s", current_user.username, slug)
+    from .. import audit
+
+    audit.record(current_user, "report.unpublish", (existing or {}).get("case_id"), slug)
     return {"status": "ok"}

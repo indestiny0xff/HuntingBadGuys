@@ -38,12 +38,14 @@ def reset_module_singletons():
     ~20 auth requests, and the CIDR cache causes mocked _fetch_he_tabs calls
     to be skipped (cache hit → mock never called → assert_called_once fails).
     """
+    from app import blobs
     from app.middleware import _rl_api, _rl_auth
     from app.services import bgp_svc
 
     _rl_auth._hits.clear()
     _rl_api._hits.clear()
     bgp_svc._he_cache.clear()
+    blobs.reset_memory()
     yield
     _rl_auth._hits.clear()
     _rl_api._hits.clear()

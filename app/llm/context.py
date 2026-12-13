@@ -111,9 +111,11 @@ def file_brief(entry: dict) -> dict:
         "elf": entry.get("elf"),
         "artifacts": compact(entry.get("artifacts") or {}, 160, 10),
         "detections": _die_detections(entry),
-        "disassembly": _disasm_summary(entry.get("disasm")),
-        "string_count": len(entry.get("strings_ascii") or [])
-        + len(entry.get("strings_utf16") or []),
+        # A result carries a summary of each file (see app/blobs.py); the full
+        # entry, when given, is summarised here.
+        "disassembly": _disasm_summary(entry.get("disasm")) or entry.get("disasm_summary"),
+        "string_count": entry.get("string_count")
+        or len(entry.get("strings_ascii") or []) + len(entry.get("strings_utf16") or []),
     }
     if entry.get("apk"):
         apk = entry["apk"]

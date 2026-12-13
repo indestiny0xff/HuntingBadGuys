@@ -26,6 +26,21 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   fills `{{APP_NAME}}`, `{{BRAND_A}}`, `{{BRAND_B}}`, `{{PUBLIC_URL}}`,
   `{{YEAR}}` and injects `/branding.css` (theme palette). Never hard-code the
   product name or domain in templates.
+- `app/iam.py` teams, roles and permissions: the only place that decides
+  access. Routes call `iam.authorize_case` / `authorize_result` /
+  `authorize_scope` / `require_personal` / `require_any`; never read
+  `state._stores[current_user.id]` to find someone's data, go through
+  `app/repo.py` (cross-owner lookups) and let `iam` authorise. New permission:
+  add it to `iam.PERMISSIONS`, the built-in roles, the README table and
+  `static/access.js`. `app/routes/iam.py` holds team/role management,
+  `app/reviews.py` the report review, `app/locks.py` the one-editor lock,
+  `app/audit.py` the activity log (call `audit.record` on every change a
+  teammate would want to trace).
+- `app/blobs.py` file-analysis storage. A result's `efa` list holds lean
+  entries (`_lean: true`, no hex dump / strings / content / disassembly); the
+  full entry lives in `result_blobs` and is read with `blobs.full_entry` /
+  `blobs.get` / `blobs.hydrate`. Never put heavy data back into a result, and
+  never assume `entry["hex_dump"]` is present on an entry taken from a result.
 - `app/llm/` AI assistant. `base.py` provider-neutral types; `anthropic_client.py`
   (official SDK) and `openai_client.py` (OpenAI-compatible HTTP); `config.py`
   instance + per-user settings with encrypted keys; `agents.py` loads profiles
@@ -35,6 +50,9 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   background runs stored in `state._user_llm_runs` and the `llm_runs` table.
   Routes are in `app/routes/llm.py` (also `/onboarding`). Agents never get
   write or network tools; evidence is untrusted and must stay marked as such.
+- `static/access.js` adapts the app to the caller's permissions (hidden
+  buttons, team picker, review panel, editor lock, activity); styles live in
+  `static/assistant.css`. The server check is always the source of truth.
 - `static/assistant.js` + `static/assistant.css` (served by `/static/<name>`)
   hold the Assistant drawer, the Guide checklist and the tour; `index.html`
   only carries the `HBGAI.*` entry-point buttons.

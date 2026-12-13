@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Query as QParam
 from fastapi.responses import JSONResponse
 
-from .. import apikeys, state
+from .. import apikeys, audit, iam, state
 from ..auth import (
     get_current_user,
     initial_password_pending,
@@ -22,8 +22,8 @@ from ..llm import agents as agents_mod
 from ..llm import config as llm_config
 from ..llm import runner
 from ..llm.base import LLMError
-from ..llm.providers import PROVIDERS, build_client, catalogue
-from ..models import LLMRunCreate, LLMSettingsUpdate, UserInDB
+from ..llm.providers import PROVIDERS, build_client, catalogue, list_models
+from ..models import LLMModelsRequest, LLMRunCreate, LLMSettingsUpdate, UserInDB
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -158,6 +158,45 @@ async def test_llm_settings(current_user: UserInDB = Depends(get_current_user)) 
     )
 
 
+@router.post("/llm/models")
+async def llm_models(
+    body: LLMModelsRequest, current_user: UserInDB = Depends(get_current_user)
+) -> JSONResponse:
+    """Models the given key can use, fetched live from the provider, so the
+    settings forms offer a real list instead of a free-text field.
+
+    The key comes from the request, or from what is already stored. Only an
+    administrator can aim the lookup at a custom endpoint."""
+    _require_enabled()
+    meta = PROVIDERS.get(body.provider)
+    if not meta:
+        raise HTTPException(status_code=400, detail="Unknown provider")
+    admin = is_admin(current_user)
+    if (body.instance or meta["custom_url"]) and not admin:
+        raise HTTPException(status_code=403, detail="Administrator only")
+    url = body.base_url.strip() if admin and meta["custom_url"] else ""
+    if url and not url.startswith(("http://", "https://")):
+        raise HTTPException(
+            status_code=400, detail="The base URL must start with http:// or https://"
+        )
+    key = (body.api_key or "").strip()
+    if not key:
+        owner = llm_config.INSTANCE if body.instance else current_user.id
+        stored = llm_config.stored_key(owner, body.provider)
+        fallback = (
+            llm_config.instance_config() if body.instance else llm_config.resolve(current_user)
+        )
+        if stored:
+            key, url = stored[0], url or stored[1]
+        elif fallback and fallback.provider == body.provider:
+            key, url = fallback.api_key, url or fallback.base_url
+    try:
+        models = await list_models(body.provider, key, url)
+    except LLMError as exc:
+        return JSONResponse({"ok": False, "detail": str(exc), "models": []})
+    return JSONResponse({"ok": True, "models": models, "default": meta["default_model"]})
+
+
 @router.get("/admin/api/llm")
 async def admin_get_llm(_: UserInDB = Depends(require_admin)) -> JSONResponse:
     """Instance default: the saved configuration and what the environment provides."""
@@ -212,6 +251,10 @@ async def create_run(
     agent = agents_mod.get(body.agent)
     if not agent:
         raise HTTPException(status_code=404, detail="Unknown agent")
+    # Role first: an account that may not run agents anywhere learns nothing
+    # about how the instance is configured. The scope itself is authorised
+    # when the run is created.
+    iam.require_any(current_user, None, "llm.run")
     cfg = llm_config.resolve(current_user)
     if not cfg:
         raise HTTPException(
@@ -222,10 +265,19 @@ async def create_run(
         raise HTTPException(
             status_code=429, detail="Too many runs in progress. Wait for one to finish."
         )
+    previous = None
+    if body.follow_up_of:
+        previous = state._llm_runs_for(current_user.id).get(body.follow_up_of)
+        if not previous or previous.get("status") != "done":
+            raise HTTPException(status_code=404, detail="The run to follow up on was not found")
+        if not body.question.strip():
+            raise HTTPException(status_code=400, detail="A follow-up needs a question")
     try:
-        run = await runner.start(current_user, agent, body.scope, body.question, cfg)
+        run = await runner.start(current_user, agent, body.scope, body.question, cfg, previous)
     except runner.ScopeError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
+    if body.scope.case_id:
+        audit.record(current_user, "agent.run", body.scope.case_id, run["title"], agent.label)
     return JSONResponse(run, status_code=202)
 
 

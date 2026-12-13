@@ -13,6 +13,30 @@
 /_____/_/  |_/_____/   \____/\____/   /_//____/
 ```
 
+**From a suspicious domain to the infrastructure behind it, on your own server.**
+
+- **One paste, the whole picture.** A single scan collects DNS, WHOIS, the
+  redirect chain, TLS and certificate transparency, exposed files, a
+  screenshot, GeoIP, BGP and optional Tor-routed service probes.
+- **Pivot the way an analyst thinks.** A query language over everything you
+  have scanned finds every sibling of a server, a certificate, a file hash or a
+  page template, and the case graph draws how they connect.
+- **Files do not stay opaque.** APK, IPA, PE, ELF, PDF and scripts are
+  analysed statically, decompiled with radare2, Ghidra and JADX, and mined for
+  65 kinds of indicators.
+- **Analyst agents on the model you choose.** Optional AI agents investigate a
+  case, triage a result, reverse a file, read the graph, draft the report and
+  write detections, on Claude, OpenAI or a model you host. Every answer is kept.
+- **Built to touch hostile content.** SSRF guard on every outbound request,
+  sandboxed traffic capture, Tor routing that sticks to a result, per-user
+  isolation and a non-root container.
+- **Ready for a team.** Cases, shared reports, alerts, SSO, a versioned API and
+  STIX, MISP, CSV and JSON export, started with one `docker compose up -d`.
+
+![The assistant investigating a case: tool steps, then a ranked assessment](docs/assistant-case-investigation.jpg)
+
+*The assistant working a case next to the scan results (demo data).*
+
 Self-hosted threat intelligence platform for investigating suspicious domains and IP addresses.
 Paste a list of targets and get DNS, WHOIS, HTTP redirect chains, TLS details,
 certificate transparency, root-file fingerprints, screenshots, GeoIP, BGP/ASN
@@ -20,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.1.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -34,6 +58,7 @@ with a small query language and organised into cases, reports and alerts.
 - [Deploying on a VPS](#deploying-on-a-vps)
 - [Local development](#local-development)
 - [Updating](#updating)
+- [Teams, roles and review](#teams-roles-and-review)
 - [AI assistant](#ai-assistant)
 - [Integrations (OpenCTI, MISP, SIEM, scripts)](#integrations-opencti-misp-siem-scripts)
 - [Query language](#query-language)
@@ -51,6 +76,7 @@ with a small query language and organised into cases, reports and alerts.
 | Extraction | EFI: 65 IOC patterns (credentials, wallets, messaging handles, paste sites, tunnels). EFA: static analysis of APK, IPA, PE, ELF, PDF, Office, scripts; radare2 and Ghidra decompilation; Detect-It-Easy; JADX |
 | Dynamic | Network-traffic capture in a sandboxed browser where cross-origin requests are recorded and blocked |
 | Workflow | Folders, cases, team-shared CTI reports with markdown and STIX export, relationship graph, dashboard, alert rules with email notifications, public blog |
+| Teams | Teams with per-member roles, eleven permissions and custom roles, team cases, a review step before publishing, one editor at a time, an activity log, read-only API keys |
 | AI assistant | Optional agents that investigate a case, triage a result, reverse a file, read the graph, draft the report and write detections, on Claude, OpenAI or a self-hosted model. Every answer is stored |
 | Feeds | Public result feed with pHash similarity search, authenticated team feed, optional nightly import of OpenPhish, URLhaus, ThreatFox, PhishStats, ransomware.live and more |
 | Access | Local accounts with invite codes, OpenID Connect single sign-on, admin console with logs, account management (create, rename, reset passwords, roles), changelog and system info |
@@ -131,6 +157,7 @@ Everything is configured through `.env`. The complete, commented list lives in
 | `HUNTER_ALLOW_PRIVATE_TARGETS` | Keep `false`; `true` disables the SSRF guard |
 | `HUNTER_HIG_ENABLED`, `HUNTER_TOR_ENABLED` | Host probes and Tor inside the container |
 | `HUNTER_FEED_INGEST` | Nightly import of public threat feeds |
+| `HUNTER_IAM_*`, `HUNTER_REVIEW_REQUIRED` | Default role, report sharing and mandatory review, see [Teams, roles and review](#teams-roles-and-review) |
 | `HUNTER_LLM_*` | AI assistant: provider, key, model, see [AI assistant](#ai-assistant) |
 | `APP_CPUS`, `APP_MEMORY` | Container resource limits |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Outbound proxy for the build and the containers (optional) |
@@ -363,6 +390,70 @@ schemes for client generators. Request and response shapes are the pydantic
 models in `app/models.py`. Rate limits apply per client IP (120 requests per
 minute, 20 per minute on `/auth/*`).
 
+## Teams, roles and review
+
+Accounts work alone by default. An administrator can group them into teams in
+the admin console (**Access** tab) and decide what each member may do.
+
+**How access is decided**
+
+- A **case** is personal (its creator only) or belongs to a **team**. Choose the
+  owner when creating a case, or move it later. Results, the graph, the report
+  and agent runs follow the case, whoever scanned them.
+- A **role** is a set of permissions. Each member has one role per team, and
+  every account has a personal role for its own cases.
+- Administrators hold every permission everywhere.
+
+| Permission | Allows | Viewer | Analyst | Lead |
+|---|---|:-:|:-:|:-:|
+| `case.view` | Read cases, results, files, graph, dashboard | x | x | x |
+| `export` | Export indicators, download reports | x | x | x |
+| `case.write` | Create, rename, move, delete cases and results |  | x | x |
+| `report.write` | Edit the case report |  | x | x |
+| `report.review` | Review a report and approve it |  | x | x |
+| `report.publish` | Publish or unpublish on the public blog |  |  | x |
+| `alert.manage` | Create and delete alert rules |  | x | x |
+| `scan.run` | Scan, extract indicators, analyse and disassemble files |  | x | x |
+| `probe.run` | Host probes (active port and service scanning) |  | x | x |
+| `llm.run` | Start AI agent runs |  | x | x |
+| `team.manage` | Add or remove members, assign roles |  |  | x |
+
+Custom roles are created in the same tab by ticking permissions. A team lead
+can manage the members of its team from the app (**Teams**) and can never
+grant more than it holds.
+
+**Feeds**
+
+- **Intel** is the team feed: your own scans and everything filed in the cases
+  of your teams, private scans included. Administrators see everything.
+- **Public** is every scan not marked private, from any team.
+- Until the first team is created the instance behaves as one team: every
+  non-private scan is in everyone's Intel feed.
+
+**Working together**
+
+- **Coworking** lists the cases of your teams with their report, review and
+  lock state, and opens the case, its report or its activity.
+- **Review before publishing.** In the report editor, **Review** asks chosen
+  reviewers to approve the report. Each approves or requests changes with a
+  comment; publishing is blocked until all have approved, and editing the
+  report afterwards dismisses the approvals. `HUNTER_REVIEW_REQUIRED=true`
+  makes a review mandatory for every publication.
+- **One editor at a time.** Opening a report for editing takes the case. Anyone
+  else sees who is editing and since when, and gets a read-only view until the
+  case is free. A lock that is not renewed expires after 90 seconds, and
+  whoever manages the team can take one that was left behind.
+- **Activity log.** Case and report changes, scans filed in a case, reviews,
+  publications, agent runs and team or role changes are recorded with who and
+  when: per case in Coworking, instance-wide in the admin console.
+- **Read-only API keys.** A key created with the read scope can view and export
+  but never scan, edit or delete.
+
+Settings: `HUNTER_IAM_DEFAULT_ROLE` (personal role of accounts without one,
+default `lead`, which keeps every capability on their own cases),
+`HUNTER_IAM_SHARED_REPORTS` (default `false`; `true` lets every account open
+every case report, as before teams existed) and `HUNTER_REVIEW_REQUIRED`.
+
 ## AI assistant
 
 The assistant is optional. It runs agents over the evidence the platform has
@@ -383,7 +474,10 @@ Use the **Assistant** button in the header, or the **AI** button on a case, a
 result card, an analysed file, the graph, a graph node and the publication
 editor. Runs execute in the background and are stored with their question,
 steps, answer, model and token counts, so they can be reopened under
-**Saved runs**, added to the publication or downloaded.
+**Saved runs**, added to the publication or downloaded. Below an answer,
+**Ask a follow-up** continues the same analysis: the agent receives its earlier
+answer and the same evidence, so you can ask why, how sure it is, or what to
+block first without restating the case.
 
 ### Connecting a model
 
@@ -396,15 +490,22 @@ Two ways, which can be combined:
   team key for that account. Disable with `HUNTER_LLM_ALLOW_USER_KEYS=false`.
 
 Supported providers: `anthropic` (Claude, default model `claude-opus-5-5`),
-`openai`, and `openai_compatible` for any server that speaks the OpenAI chat
-completions API (Ollama, vLLM, LM Studio, OpenRouter, Mistral). A custom
-endpoint can only be configured by an administrator:
+`openai`, `openrouter` (any model it routes to, DeepSeek and Kimi included),
+`deepseek`, `moonshot` (Kimi), and `openai_compatible` for any other server
+that speaks the OpenAI chat completions API (Ollama, vLLM, LM Studio, Mistral).
+Any account can use the hosted presets with its own key; a custom endpoint can
+only be configured by an administrator:
 
 ```bash
 HUNTER_LLM_PROVIDER=openai_compatible
 HUNTER_LLM_BASE_URL=http://ollama:11434/v1
 HUNTER_LLM_MODEL=llama3.3
 ```
+
+Once a key is entered, **Load models** asks the provider which models that key
+can use and turns the model field into a picker (Anthropic, OpenAI and
+OpenAI-compatible servers through their `/models` endpoint), so nothing has to
+be typed from memory. A name can still be entered by hand.
 
 Provider keys are encrypted at rest with a key derived from
 `HUNTER_JWT_SECRET` and are never returned by the API. Changing that secret
@@ -577,6 +678,17 @@ Releases follow [Semantic Versioning](https://semver.org/). The version is
 declared once in `pyproject.toml`, exposed at `/health`, shown in the admin
 console and tagged as `vX.Y.Z` in git. Full history: [CHANGELOG.md](CHANGELOG.md),
 also available in the admin console.
+
+### 1.2.0 (2026-12-14)
+
+- Teams, roles and permissions with an admin Access dashboard; team cases,
+  team workspace, review before publishing, one editor at a time, activity log.
+- Intel becomes the team feed; reports follow their case.
+- Assistant: live model picker, follow-up questions, OpenRouter, DeepSeek and
+  Kimi presets.
+- Plain white light mode; reports and banners follow the accent theme.
+- File analysis stored outside the result documents: memory and startup time
+  no longer grow with the size of analysed files.
 
 ### 1.1.0 (2026-12-12)
 

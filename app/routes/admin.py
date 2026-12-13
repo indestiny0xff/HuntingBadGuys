@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from .. import __version__, apikeys
+from .. import __version__, apikeys, blobs, iam
 from .. import db as _db_module
 from ..auth import (
     _hash_password,
@@ -215,6 +215,8 @@ async def admin_delete_user(
         raise HTTPException(status_code=403, detail="Cannot delete your own account")
     del _users[user_id]
     _username_index.pop(user.username, None)
+    for rid in list(_stores.get(user_id, {})):
+        await blobs.delete(rid)
     _stores.pop(user_id, None)
     _target_indexes.pop(user_id, None)
     _user_alerts.pop(user_id, None)
@@ -222,6 +224,7 @@ async def admin_delete_user(
     _save_users()
     await apikeys.revoke_all(user_id)
     await llm_runner.drop_user(user_id)
+    await iam.forget_user(user_id)
     await llm_config.delete(user_id)
     asyncio.create_task(_db_module.get_db().soft_delete_user(user_id))
     log.info("[admin:%s] deleted account: %s", current_admin.username, user.username)

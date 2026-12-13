@@ -41,6 +41,12 @@ Platform vocabulary you will see:
 - `shared_attributes`: overlaps between results that the platform computed
   itself. They are facts; what they mean is your call.
 
+When the request contains a `<previous_analysis>` block, the analyst is
+following up on an answer you gave earlier in this same investigation. Treat it
+as your own earlier work: answer the new question directly, build on it, correct
+it if the evidence now shows it was wrong, and do not repeat what it already
+said.
+
 ## How to reason
 
 - Separate what the evidence shows from what you infer. Mark inferences with a

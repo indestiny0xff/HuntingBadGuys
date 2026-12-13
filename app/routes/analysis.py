@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
+from .. import audit, blobs, iam, repo
 from .. import db as _db_module
 from ..auth import get_current_user
 from ..browser import ensure_browser
@@ -270,6 +271,7 @@ async def analyse_domain(
     req: DomainRequest,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
+    iam.authorize_scope(current_user, None, req.case_id, "scan.run")
     if len(req.targets) > settings.max_targets_per_request:
         raise HTTPException(
             status_code=400,
@@ -298,10 +300,20 @@ async def analyse_domain(
         d["is_private"] = req.is_private
         if req.case_id:
             d["case_id"] = req.case_id
+        if existing_id:
+            await blobs.delete(existing_id)  # the fresh result has no file analysis yet
         store[d["_id"]] = d
         index[d["target"]] = d["_id"]
         out.append(d)
         asyncio.create_task(_db_module.get_db().save_result(current_user.id, d))
+    if out and req.case_id:
+        audit.record(
+            current_user,
+            "scan.domain",
+            req.case_id,
+            ", ".join(d["target"] for d in out[:5]) + (" ..." if len(out) > 5 else ""),
+            f"{len(out)} target(s)",
+        )
     return JSONResponse(out)
 
 
@@ -313,6 +325,7 @@ async def analyse_ip(
     req: IPRequest,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
+    iam.authorize_scope(current_user, None, req.case_id, "scan.run")
     if len(req.targets) > settings.max_targets_per_request:
         raise HTTPException(
             status_code=400,
@@ -382,10 +395,10 @@ async def _run_hig_job(
         hig = await hig_svc.scan(ip, via_tor=via_tor, all_ports=all_ports)
         d = hig.model_dump()
         _hig_jobs[key] = {"status": "done", "hig": d}
-        store = _store_for(user_id)
-        if rid and rid in store and store[rid].get("target") == ip:
-            store[rid]["hig"] = d
-            await _db_module.get_db().save_result(user_id, store[rid])
+        owner, stored = repo.find_result(rid)
+        if owner and stored is not None and stored.get("target") == ip:
+            stored["hig"] = d
+            await _db_module.get_db().save_result(owner, stored)
     except Exception as exc:
         log.warning("HIG job failed for %s: %s", ip, exc)
         _hig_jobs[key] = {
@@ -406,6 +419,12 @@ async def analyse_ip_hig(
     Returns immediately with ``{"status": "running"}``; poll GET /analyse/ip/hig
     for the result. Used after an IP scan and by the "Extend" (all-ports) button.
     """
+    # Active probing is its own permission: on the result's case when the probe
+    # updates a stored result, on the caller's own space otherwise.
+    if req.id and repo.find_result(req.id)[1] is not None:
+        iam.authorize_result(current_user, None, req.id, "probe.run")
+    else:
+        iam.require_personal(current_user, None, "probe.run")
     if not settings.hig_enabled:
         return JSONResponse(
             {

@@ -80,6 +80,22 @@ class _NullDB:
     async def delete_api_key(self, key_id: str) -> None: ...
     async def touch_api_key(self, key_id: str, when: str) -> None: ...
 
+    async def save_blob(self, result_id: str, path: str, data: dict) -> None: ...
+    async def get_blob(self, result_id: str, path: str) -> dict | None:
+        return None
+
+    async def get_blobs(self, result_id: str) -> dict[str, dict]:
+        return {}
+
+    async def delete_blobs(self, result_id: str, path: str | None = None) -> None: ...
+    async def migrate_blobs(self) -> int:
+        return 0
+
+    async def save_audit(self, entry: dict) -> None: ...
+    async def save_iam_role(self, role: dict) -> None: ...
+    async def delete_iam_role(self, role_id: str) -> None: ...
+    async def save_iam_team(self, team: dict) -> None: ...
+    async def delete_iam_team(self, team_id: str) -> None: ...
     async def save_llm_config(self, owner: str, data: dict) -> None: ...
     async def delete_llm_config(self, owner: str) -> None: ...
     async def save_llm_run(self, uid: str, run: dict) -> None: ...
@@ -108,6 +124,9 @@ class _NullDB:
         kind: str | None = None,
         exclude_uids: list[str] | None = None,
         compact: bool = False,
+        see_all: bool = False,
+        include_public: bool = True,
+        case_ids: list[str] | None = None,
     ) -> tuple[int, list[dict]]:
         return 0, []
 
@@ -158,13 +177,17 @@ class _PostgresDB:
             "api_keys": [],
             "llm_configs": {},
             "llm_runs": {},
+            "iam_roles": [],
+            "iam_teams": [],
+            "audit": [],
         }
         async with self._pool.acquire() as conn:
             # Users
             try:
                 rows = await conn.fetch(
                     "SELECT id, username, hashed_password, created_at, email, "
-                    "auth_provider, sso_subject, is_admin FROM users WHERE is_deleted = FALSE"
+                    "auth_provider, sso_subject, is_admin, role_id "
+                    "FROM users WHERE is_deleted = FALSE"
                 )
                 for r in rows:
                     out["users"].append(
@@ -177,6 +200,7 @@ class _PostgresDB:
                             "auth_provider": r["auth_provider"] or "local",
                             "sso_subject": r["sso_subject"],
                             "is_admin": bool(r["is_admin"]),
+                            "role_id": r["role_id"],
                         }
                     )
             except Exception as exc:
@@ -237,7 +261,8 @@ class _PostgresDB:
             # API keys
             try:
                 rows = await conn.fetch(
-                    "SELECT id, user_id, name, key_hash, prefix, created_at, last_used_at FROM api_keys"
+                    "SELECT id, user_id, name, key_hash, prefix, created_at, last_used_at, scope "
+                    "FROM api_keys"
                 )
                 for r in rows:
                     out["api_keys"].append(
@@ -249,10 +274,33 @@ class _PostgresDB:
                             "prefix": r["prefix"],
                             "created_at": str(r["created_at"]),
                             "last_used_at": str(r["last_used_at"]) if r["last_used_at"] else None,
+                            "scope": r["scope"] or "full",
                         }
                     )
             except Exception as exc:
                 log.warning("DB load api_keys: %s", exc)
+
+            # Teams and custom roles
+            for table, key in (("iam_roles", "iam_roles"), ("iam_teams", "iam_teams")):
+                try:
+                    for r in await conn.fetch(f"SELECT data FROM {table}"):
+                        data = r["data"] if isinstance(r["data"], dict) else json.loads(r["data"])
+                        out[key].append(data)
+                except Exception as exc:
+                    log.warning("DB load %s: %s", table, exc)
+
+            # Activity log: the most recent entries, oldest first
+            try:
+                rows = await conn.fetch(
+                    "SELECT data FROM (SELECT at, data FROM audit_log ORDER BY at DESC LIMIT 5000) t "
+                    "ORDER BY at ASC"
+                )
+                for r in rows:
+                    out["audit"].append(
+                        r["data"] if isinstance(r["data"], dict) else json.loads(r["data"])
+                    )
+            except Exception as exc:
+                log.warning("DB load audit_log: %s", exc)
 
             # Assistant settings and saved runs
             try:
@@ -272,6 +320,182 @@ class _PostgresDB:
                 log.warning("DB load llm_runs: %s", exc)
 
         return out
+
+    # -- File-analysis blobs (see app/blobs.py) -----------------------------------
+
+    async def save_blob(self, result_id: str, path: str, data: dict) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO result_blobs (result_id, path, data) VALUES ($1, $2, $3::jsonb)
+                    ON CONFLICT (result_id, path) DO UPDATE SET data = EXCLUDED.data
+                    """,
+                    result_id,
+                    path,
+                    self._json(data),
+                )
+        except Exception as exc:
+            log.error("DB save_blob failed (%s %s): %s", result_id, path, exc)
+
+    async def get_blob(self, result_id: str, path: str) -> dict | None:
+        try:
+            async with self._pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    "SELECT data FROM result_blobs WHERE result_id = $1 AND path = $2",
+                    result_id,
+                    path,
+                )
+                if not row:
+                    return None
+                return row["data"] if isinstance(row["data"], dict) else json.loads(row["data"])
+        except Exception as exc:
+            log.warning("DB get_blob: %s", exc)
+            return None
+
+    async def get_blobs(self, result_id: str) -> dict[str, dict]:
+        try:
+            async with self._pool.acquire() as conn:
+                rows = await conn.fetch(
+                    "SELECT path, data FROM result_blobs WHERE result_id = $1", result_id
+                )
+                return {
+                    r["path"]: r["data"] if isinstance(r["data"], dict) else json.loads(r["data"])
+                    for r in rows
+                }
+        except Exception as exc:
+            log.warning("DB get_blobs: %s", exc)
+            return {}
+
+    async def delete_blobs(self, result_id: str, path: str | None = None) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                if path is None:
+                    await conn.execute("DELETE FROM result_blobs WHERE result_id = $1", result_id)
+                else:
+                    await conn.execute(
+                        "DELETE FROM result_blobs WHERE result_id = $1 AND path = $2",
+                        result_id,
+                        path,
+                    )
+        except Exception as exc:
+            log.warning("DB delete_blobs: %s", exc)
+
+    async def migrate_blobs(self) -> int:
+        """One-time upgrade: results saved before the split carry their analysed
+        files (hex dumps, disassembly, ...) inside the result document. Move
+        them to result_blobs, one result at a time so memory stays flat however
+        large the database is. Returns the number of results converted."""
+        from . import blobs
+
+        converted = 0
+        try:
+            async with self._pool.acquire() as conn:
+                # Results that never had file analysis need no conversion.
+                await conn.execute(
+                    "UPDATE results SET blobs_split = TRUE "
+                    "WHERE blobs_split = FALSE AND NOT (data ? 'efa')"
+                )
+                ids = [
+                    r["id"]
+                    for r in await conn.fetch("SELECT id FROM results WHERE blobs_split = FALSE")
+                ]
+            if ids:
+                log.info(
+                    "Moving file analysis of %d result(s) out of the result documents", len(ids)
+                )
+            for rid in ids:
+                async with self._pool.acquire() as conn, conn.transaction():
+                    row = await conn.fetchrow("SELECT data FROM results WHERE id = $1", rid)
+                    if not row:
+                        continue
+                    data = row["data"] if isinstance(row["data"], dict) else json.loads(row["data"])
+                    efa = data.get("efa")
+                    if isinstance(efa, list):
+                        for i, entry in enumerate(efa):
+                            if isinstance(entry, dict) and not blobs.is_lean(entry):
+                                await conn.execute(
+                                    """
+                                    INSERT INTO result_blobs (result_id, path, data)
+                                    VALUES ($1, $2, $3::jsonb)
+                                    ON CONFLICT (result_id, path) DO UPDATE SET data = EXCLUDED.data
+                                    """,
+                                    rid,
+                                    str(entry.get("path", "")),
+                                    self._json(entry),
+                                )
+                                efa[i] = blobs.lean_entry(entry)
+                    await conn.execute(
+                        "UPDATE results SET data = $1::jsonb, blobs_split = TRUE WHERE id = $2",
+                        self._json(data),
+                        rid,
+                    )
+                    converted += 1
+            # Blobs whose result is gone (deleted account, interrupted delete).
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    "DELETE FROM result_blobs b WHERE NOT EXISTS "
+                    "(SELECT 1 FROM results r WHERE r.id = b.result_id)"
+                )
+        except Exception as exc:
+            log.error("File-analysis migration stopped after %d result(s): %s", converted, exc)
+        return converted
+
+    # -- Activity log -------------------------------------------------------------
+
+    async def save_audit(self, entry: dict) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO audit_log (id, at, user_id, case_id, team_id, data)
+                    VALUES ($1, $2::timestamptz, $3, $4, $5, $6::jsonb)
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    entry["id"],
+                    _parse_ts(entry.get("at")),
+                    entry.get("user_id"),
+                    entry.get("case_id"),
+                    entry.get("team_id"),
+                    self._json(entry),
+                )
+        except Exception as exc:
+            log.warning("DB save_audit: %s", exc)
+
+    # -- Teams and roles ----------------------------------------------------------
+
+    async def _save_iam(self, table: str, row: dict) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(
+                    f"""
+                    INSERT INTO {table} (id, data) VALUES ($1, $2::jsonb)
+                    ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data
+                    """,
+                    row["id"],
+                    self._json(row),
+                )
+        except Exception as exc:
+            log.warning("DB save %s: %s", table, exc)
+
+    async def _delete_iam(self, table: str, row_id: str) -> None:
+        try:
+            async with self._pool.acquire() as conn:
+                await conn.execute(f"DELETE FROM {table} WHERE id = $1", row_id)
+        except Exception as exc:
+            log.warning("DB delete %s: %s", table, exc)
+
+    async def save_iam_role(self, role: dict) -> None:
+        await self._save_iam("iam_roles", role)
+
+    async def delete_iam_role(self, role_id: str) -> None:
+        await self._delete_iam("iam_roles", role_id)
+
+    async def save_iam_team(self, team: dict) -> None:
+        await self._save_iam("iam_teams", team)
+
+    async def delete_iam_team(self, team_id: str) -> None:
+        await self._delete_iam("iam_teams", team_id)
 
     # -- Assistant ----------------------------------------------------------------
 
@@ -331,8 +555,9 @@ class _PostgresDB:
             async with self._pool.acquire() as conn:
                 await conn.execute(
                     """
-                    INSERT INTO api_keys (id, user_id, name, key_hash, prefix, created_at, last_used_at)
-                    VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz)
+                    INSERT INTO api_keys (id, user_id, name, key_hash, prefix, created_at,
+                                          last_used_at, scope)
+                    VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8)
                     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, last_used_at = EXCLUDED.last_used_at
                     """,
                     key["id"],
@@ -342,6 +567,7 @@ class _PostgresDB:
                     key["prefix"],
                     _parse_ts(key.get("created_at")),
                     _parse_ts(key.get("last_used_at")),
+                    key.get("scope") or "full",
                 )
         except Exception as exc:
             log.warning("DB save_api_key: %s", exc)
@@ -392,9 +618,11 @@ class _PostgresDB:
                                 errs.pop("screenshot", None)
                     await conn.execute(
                         """
-                        INSERT INTO results (id, user_id, target, is_private, has_screenshot, scanned_at, kind, data)
-                        VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8::jsonb)
+                        INSERT INTO results (id, user_id, target, is_private, has_screenshot,
+                                             scanned_at, kind, data, blobs_split)
+                        VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8::jsonb, TRUE)
                         ON CONFLICT (id) DO UPDATE SET
+                            blobs_split = TRUE,
                             is_private = EXCLUDED.is_private,
                             has_screenshot = EXCLUDED.has_screenshot,
                             scanned_at = EXCLUDED.scanned_at,
@@ -438,6 +666,7 @@ class _PostgresDB:
     async def delete_result(self, uid: str, result_id: str) -> None:
         try:
             async with self._pool.acquire() as conn:
+                await conn.execute("DELETE FROM result_blobs WHERE result_id = $1", result_id)
                 await conn.execute(
                     "DELETE FROM results WHERE id = $1 AND user_id = $2", result_id, uid
                 )
@@ -447,6 +676,11 @@ class _PostgresDB:
     async def clear_results(self, uid: str) -> None:
         try:
             async with self._pool.acquire() as conn:
+                await conn.execute(
+                    "DELETE FROM result_blobs WHERE result_id IN "
+                    "(SELECT id FROM results WHERE user_id = $1)",
+                    uid,
+                )
                 await conn.execute("DELETE FROM results WHERE user_id = $1", uid)
         except Exception as exc:
             log.warning("DB clear_results: %s", exc)
@@ -645,8 +879,8 @@ class _PostgresDB:
                 await conn.execute(
                     """
                     INSERT INTO users (id, username, hashed_password, created_at, is_deleted,
-                                       email, auth_provider, sso_subject, is_admin)
-                    VALUES ($1, $2, $3, $4::timestamptz, FALSE, $5, $6, $7, $8)
+                                       email, auth_provider, sso_subject, is_admin, role_id)
+                    VALUES ($1, $2, $3, $4::timestamptz, FALSE, $5, $6, $7, $8, $9)
                     ON CONFLICT (id) DO UPDATE SET
                         username = EXCLUDED.username,
                         hashed_password = EXCLUDED.hashed_password,
@@ -654,6 +888,7 @@ class _PostgresDB:
                         auth_provider = EXCLUDED.auth_provider,
                         sso_subject = EXCLUDED.sso_subject,
                         is_admin = EXCLUDED.is_admin,
+                        role_id = EXCLUDED.role_id,
                         is_deleted = FALSE
                     """,
                     user["id"],
@@ -664,6 +899,7 @@ class _PostgresDB:
                     user.get("auth_provider") or "local",
                     user.get("sso_subject"),
                     bool(user.get("is_admin", False)),
+                    user.get("role_id"),
                 )
         except Exception as exc:
             log.warning("DB save_user: %s", exc)
@@ -834,17 +1070,32 @@ class _PostgresDB:
         kind: str | None = None,
         exclude_uids: list[str] | None = None,
         compact: bool = False,
+        see_all: bool = False,
+        include_public: bool = True,
+        case_ids: list[str] | None = None,
     ) -> tuple[int, list[dict]]:
-        """Authenticated team feed: every user's non-private results PLUS the
-        viewer's own (including private), newest first. Mirrors
-        get_public_results_page but with a viewer-aware visibility filter.
+        """Authenticated team feed, newest first. The viewer's own results are
+        always in; on top of that (see ``iam.feed_scope``):
 
-        Other users' private results are intentionally excluded. *exclude_uids*
-        drops entire accounts (e.g. the bulk feed-ingest account)."""
+        - *see_all*: everything (administrators);
+        - *include_public*: every non-private result (instance without teams);
+        - *case_ids*: results filed in these team cases, private ones included.
+
+        *exclude_uids* drops entire accounts (e.g. the bulk feed-ingest account)."""
         try:
             async with self._pool.acquire() as conn:
                 params: list = [viewer_id]
-                where = "WHERE (r.is_private = FALSE OR r.user_id = $1)"
+                clauses = ["r.user_id = $1"]
+                if include_public:
+                    clauses.append("r.is_private = FALSE")
+                if case_ids:
+                    params.append(list(case_ids))
+                    clauses.append(f"r.data->>'case_id' = ANY(${len(params)})")
+                where = (
+                    "WHERE (TRUE OR r.user_id = $1)"
+                    if see_all
+                    else f"WHERE ({' OR '.join(clauses)})"
+                )
                 if exclude_uids:
                     params.append(list(exclude_uids))
                     where += f" AND r.user_id <> ALL(${len(params)})"

@@ -7,6 +7,99 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
+Upgrade notes: reports now follow their case instead of being readable by
+every account, and the Intel feed becomes the team feed once a team exists
+(see Changed). The first start converts existing results to the new storage
+layout; it runs once and needs no action.
+
+### Added
+
+- Results stay small in memory. The analysis of the files found on a target
+  (hex dumps, strings, content, disassembly, decompiled sources) moved to a
+  `result_blobs` table; a result keeps a summary of each file and the full
+  analysis is read when a file is opened, disassembled, exported in a report
+  or given to an agent. Memory and startup time no longer grow with the size
+  of the analysed files. Existing results are converted once at startup, one
+  at a time. Measured on 300 results carrying 687 MB of file analysis: 617 kB
+  left in the result documents, under 95 MB of memory during the conversion,
+  and the same idle memory as an empty instance.
+- `GET /results/{id}/efa-entry?path=` returns the full analysis of one file;
+  `POST /query` accepts `full: true` (with a case or an id list) to get
+  results with their files in full.
+
+- Assistant: the model is picked from a list fetched live from the provider.
+  Entering a key (or having one stored) loads the models that key can use, for
+  Anthropic, OpenAI and OpenAI-compatible servers; `POST /llm/models` exposes
+  the lookup. A model name can still be typed by hand.
+- Assistant: follow-up questions. "Ask a follow-up" under an answer starts a
+  run that receives the earlier answer with the same evidence
+  (`follow_up_of` on `POST /llm/runs`).
+- Assistant: the graph agent is offered directly on a case, not only from
+  inside the graph view; answers show how long the run took; Ctrl+Enter runs
+  the agent or sends the follow-up.
+- README: highlights and a screenshot of the assistant.
+- Teams and roles. An administrator creates teams, adds accounts to them and
+  gives each member a role; a case created in a team is shared with its
+  members. Eleven permissions (view, export, edit cases, edit reports, review,
+  publish, alerts, scan, host probes, agent runs, manage the team), three
+  built-in roles (Viewer, Analyst, Lead) and custom roles. Every account also
+  has a personal role for its own cases. Enforced on every route by
+  `app/iam.py`; the app hides what the caller's role does not allow.
+- Admin console, Access tab: accounts with their personal role and teams, team
+  membership, a role and permission matrix, and the activity log.
+- Team workspace (Coworking): the cases of the caller's teams with their
+  report, review and lock state, and direct access to the case, its report and
+  its activity. A team lead can manage members from the app (Teams).
+- Report review. The author picks reviewers; each approves or requests changes
+  with a comment; the report can be published once all have approved. Editing
+  the report dismisses the approvals. `HUNTER_REVIEW_REQUIRED=true` makes a
+  review mandatory for every publication.
+- Edit lock: one person changes a case at a time. Others see who holds it and
+  get a read-only editor until it is free; whoever manages the team can take a
+  lock left behind.
+- Activity log (`audit_log`): case and report changes, scans filed in a case,
+  reviews, publications, agent runs, team and role changes, per case and
+  instance-wide.
+- Read-only API keys: a key created with the read scope can view and export
+  but never scan, edit or delete.
+- Assistant providers: OpenRouter, DeepSeek and Kimi (Moonshot AI) as presets
+  any account can use with its own key. Models that cannot call tools are left
+  out of the OpenRouter list, and a model that turns out not to support tools
+  answers from the evidence digest instead of failing.
+
+### Changed
+
+- Intel is the team feed: an account sees its own scans and those filed in the
+  cases of its teams, private ones included; administrators see everything.
+  Public is unchanged: every non-private scan. An instance without any team
+  keeps the previous behaviour (every non-private scan in everyone's Intel).
+- Reports follow their case by default: only the creator and the members of
+  the case's team can open, edit, export or publish it. Set
+  `HUNTER_IAM_SHARED_REPORTS=true` to keep reports readable by every account.
+- Light mode is plain white with neutral greys instead of beige; the accent
+  theme applies as in dark mode (the black theme uses a near-black accent on
+  white).
+- The report banner and the downloadable HTML report take the accent theme in
+  use instead of a fixed purple.
+- Case results, the graph, exports and agent runs cover every result filed in
+  a case the caller may view, whoever scanned it.
+- Result listings and queries return a summary of each analysed file instead
+  of its full content; the app loads a file when it is opened.
+
+### Fixed
+
+- Admin console: the Administrator checkbox of the create-account form was
+  drawn as a stretched field; the Changelog tab is now the last one.
+- Assistant: thinking models of DeepSeek and Kimi failed on the second step of
+  a tool loop because their `reasoning_content` was not sent back.
+
+### Security
+
+- Case export and the report endpoints no longer answer for any signed-in
+  account: they need access to the case.
+
 ## [1.1.0] - 2026-12-12
 
 ### Added

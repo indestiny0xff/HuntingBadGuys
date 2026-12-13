@@ -20,7 +20,7 @@ from app.llm import agents as agents_mod
 from app.llm import config as llm_config
 from app.llm import context as ctx
 from app.llm import runner
-from app.llm.base import LLMReply, ToolCall
+from app.llm.base import LLMReply, ToolCall, ToolResult
 from app.llm.openai_client import OpenAIClient
 from app.llm.tools import ALL_TOOLS, Toolbox
 from app.main import app
@@ -637,3 +637,280 @@ async def test_app_page_loads_the_assistant(client):
     page = (await client.get("/app")).text
     assert "/static/assistant.js" in page and 'id="btn-assistant"' in page
     assert "HBGAI.openCase" in page and "HBGAI.openFile" in page
+
+
+# ── Live model listing ────────────────────────────────────────────────────────
+
+
+def _mock_models(monkeypatch, handler):
+    from app.llm import providers
+
+    real = httpx.AsyncClient
+
+    def factory(**kwargs):
+        kwargs.pop("transport", None)
+        return real(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(providers.httpx, "AsyncClient", factory)
+
+
+async def test_openai_models_are_listed_without_non_chat_families(monkeypatch):
+    from app.llm.base import LLMError
+    from app.llm.providers import list_models
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"], seen["auth"] = str(request.url), request.headers.get("authorization")
+        if request.headers.get("authorization") == "Bearer bad":
+            return httpx.Response(401, json={"error": "nope"})
+        ids = ["gpt-b", "gpt-a", "text-embedding-3-large", "whisper-1", "gpt-image-1", "tts-1"]
+        return httpx.Response(200, json={"data": [{"id": i} for i in ids]})
+
+    _mock_models(monkeypatch, handler)
+    assert await list_models("openai", "k1", "") == ["gpt-b", "gpt-a"]
+    assert seen == {"url": "https://api.openai.com/v1/models", "auth": "Bearer k1"}
+    # A self-hosted server keeps every model it reports and needs no key.
+    assert "whisper-1" in await list_models("openai_compatible", "", "http://ollama:11434/v1/")
+    assert seen["url"] == "http://ollama:11434/v1/models" and seen["auth"] is None
+    with pytest.raises(LLMError, match="API key"):
+        await list_models("openai", "bad", "")
+    with pytest.raises(LLMError, match="key first"):
+        await list_models("openai", "", "")
+
+
+async def test_models_route_uses_the_stored_key_and_guards_custom_endpoints(client, monkeypatch):
+    from app.routes import llm as llm_routes
+
+    calls = []
+
+    async def fake_list(provider, key, url):
+        calls.append((provider, key, url))
+        return ["m-2", "m-1"]
+
+    monkeypatch.setattr(llm_routes, "list_models", fake_list)
+    uid = await _login(client)
+    # Typed key, not saved yet.
+    r = await client.post("/llm/models", json={"provider": "openai", "api_key": "typed-key"})
+    assert r.json() == {"ok": True, "models": ["m-2", "m-1"], "default": ""}
+    assert calls[-1] == ("openai", "typed-key", "")
+    # No key in the request: the caller's stored key is used and never echoed.
+    await client.put(
+        "/llm/settings", json={"provider": "anthropic", "api_key": "sk-ant-test-key-abcd"}
+    )
+    r = await client.post("/llm/models", json={"provider": "anthropic"})
+    assert calls[-1] == ("anthropic", "sk-ant-test-key-abcd", "") and "sk-ant" not in r.text
+    # A stored key is only ever sent to the provider it was saved for.
+    await client.post("/llm/models", json={"provider": "openai"})
+    assert calls[-1] == ("openai", "", "")
+    # A non-admin cannot aim the lookup at an arbitrary host, nor use the instance key.
+    body = {"provider": "openai_compatible", "base_url": "http://169.254.169.254/v1"}
+    assert (await client.post("/llm/models", json=body)).status_code == 403
+    assert (
+        await client.post("/llm/models", json={"provider": "openai", "instance": True})
+    ).status_code == 403
+    r = await client.post("/llm/models", json={"provider": "openai", "base_url": "http://evil.example/v1", "api_key": "k"})  # fmt: skip
+    assert calls[-1] == ("openai", "k", "")  # base URL ignored for a preset provider
+    auth_module._users[uid].is_admin = True
+    r = await client.post("/llm/models", json={**body, "base_url": "http://ollama:11434/v1"})
+    assert r.status_code == 200 and calls[-1] == ("openai_compatible", "", "http://ollama:11434/v1")
+
+
+async def test_models_route_reports_provider_errors(client, monkeypatch):
+    from app.llm.base import LLMError
+    from app.routes import llm as llm_routes
+
+    async def broken(provider, key, url):
+        raise LLMError("The provider rejected the API key.")
+
+    monkeypatch.setattr(llm_routes, "list_models", broken)
+    await _login(client)
+    r = await client.post("/llm/models", json={"provider": "openai", "api_key": "k"})
+    assert r.status_code == 200 and r.json()["ok"] is False and "API key" in r.json()["detail"]
+
+
+# ── Follow-up runs ────────────────────────────────────────────────────────────
+
+
+async def test_follow_up_carries_the_earlier_answer(client, domain_result, monkeypatch):
+    uid = await _login(client)
+    case_id = await _seed_case(client, uid, domain_result)
+    await client.put(
+        "/llm/settings", json={"provider": "anthropic", "api_key": "sk-ant-test-key-abcd"}
+    )
+    first = FakeClient([_text("The two domains share one server.")])
+    monkeypatch.setattr(runner, "build_client", lambda *a, **k: first)
+    body = {"agent": "case-investigator", "scope": {"type": "case", "case_id": case_id}}
+    run1 = await _wait(client, (await client.post("/llm/runs", json=body)).json()["id"])
+
+    second = FakeClient([_text("Because the certificate is self-signed.")])
+    monkeypatch.setattr(runner, "build_client", lambda *a, **k: second)
+    follow = {**body, "question": "Why are you sure?", "follow_up_of": run1["id"]}
+    run2 = await _wait(client, (await client.post("/llm/runs", json=follow)).json()["id"])
+    assert run2["status"] == "done" and run2["follow_up_of"] == run1["id"]
+    sent = second.calls[0]["messages"][0]["content"]
+    assert "<previous_analysis>" in sent and "The two domains share one server." in sent
+    assert "Why are you sure?" in sent and "<evidence>" in sent
+
+    # A follow-up needs a question and a finished run of the same account.
+    assert (await client.post("/llm/runs", json={**follow, "question": " "})).status_code == 400
+    assert (
+        await client.post("/llm/runs", json={**follow, "follow_up_of": "nope"})
+    ).status_code == 404
+    await client.post("/auth/logout")
+    await _login(client, "mallory")
+    await client.put(
+        "/llm/settings", json={"provider": "anthropic", "api_key": "sk-ant-other-key-wxyz"}
+    )
+    node = {"agent": "explainer", "scope": {"type": "node", "node": {"label": "x"}}}
+    r = await client.post("/llm/runs", json={**node, "question": "q", "follow_up_of": run1["id"]})
+    assert r.status_code == 404
+
+
+async def test_node_run_keeps_its_node_for_follow_ups(client, monkeypatch):
+    await _login(client)
+    await client.put(
+        "/llm/settings", json={"provider": "anthropic", "api_key": "sk-ant-test-key-abcd"}
+    )
+    fake = FakeClient([_text("A name server.")])
+    monkeypatch.setattr(runner, "build_client", lambda *a, **k: fake)
+    scope = {
+        "type": "node",
+        "node": {"label": "ns1.example.net", "type": "ns"},
+        "selection": "x" * 50,
+    }
+    run = await _wait(client, (await client.post("/llm/runs", json={"agent": "explainer", "scope": scope})).json()["id"])  # fmt: skip
+    assert run["scope"]["node"]["label"] == "ns1.example.net" and "selection" not in run["scope"]
+    assert "ns1.example.net" in fake.calls[0]["messages"][0]["content"]
+    assert fake.calls[0]["tools"] == []  # nothing to look up without results
+
+
+# ── Hosted OpenAI-compatible services (OpenRouter, DeepSeek, Kimi) ────────────
+
+
+def test_hosted_presets_have_fixed_addresses_any_account_can_use():
+    from app.llm.providers import PROVIDERS
+
+    for name in ("openrouter", "deepseek", "moonshot"):
+        meta = PROVIDERS[name]
+        assert meta["base_url"].startswith("https://") and not meta["custom_url"]
+        assert meta["needs_key"]
+
+
+async def test_preset_provider_is_usable_with_a_personal_key(client):
+    await _login(client)
+    r = await client.put(
+        "/llm/settings",
+        json={
+            "provider": "openrouter",
+            "model": "deepseek/some-model",
+            "api_key": "sk-or-test-0000",
+        },
+    )
+    assert r.status_code == 200
+    status = (await client.get("/llm/status")).json()
+    assert status["configured"] and status["provider"] == "openrouter"
+    # A model is required: there is no default for an aggregator.
+    r = await client.put(
+        "/llm/settings", json={"provider": "moonshot", "api_key": "sk-test-000000"}
+    )
+    assert r.status_code == 400
+
+
+async def test_openrouter_listing_keeps_only_models_that_can_call_tools(monkeypatch):
+    from app.llm.providers import list_models
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        rows = [
+            {"id": "moonshotai/kimi-x", "supported_parameters": ["tools", "temperature"]},
+            {"id": "deepseek/deepseek-y", "supported_parameters": ["tools"]},
+            {"id": "vendor/no-tools", "supported_parameters": ["temperature"]},
+        ]
+        return httpx.Response(200, json={"data": rows})
+
+    _mock_models(monkeypatch, handler)
+    assert await list_models("openrouter", "k", "") == ["deepseek/deepseek-y", "moonshotai/kimi-x"]
+
+
+def _openai_with(handler) -> OpenAIClient:
+    c = OpenAIClient("key-1", "m", "https://api.deepseek.com/v1", provider="deepseek")
+    c._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return c
+
+
+async def test_reasoning_content_survives_the_tool_loop():
+    """Thinking models reject the next turn when their reasoning is dropped."""
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        if len(bodies) == 1:
+            message = {
+                "role": "assistant",
+                "content": "",
+                "reasoning_content": "I should list the results first.",
+                "refusal": None,
+                "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "list_results", "arguments": "{}"}}],
+            }  # fmt: skip
+            return httpx.Response(
+                200, json={"choices": [{"finish_reason": "tool_calls", "message": message}]}
+            )
+        return httpx.Response(
+            200, json={"choices": [{"finish_reason": "stop", "message": {"content": "done"}}]}
+        )
+
+    c = _openai_with(handler)
+    tools = [{"name": "list_results", "description": "d", "parameters": {"type": "object"}}]
+    messages = [c.user_message("hi")]
+    reply = await c.turn("sys", messages, tools)
+    messages.append(reply.raw)
+    messages.extend(c.tool_result_messages([ToolResult(reply.tool_calls[0], "[]")]))
+    final = await c.turn("sys", messages, tools)
+    assert final.text == "done"
+    replayed = bodies[1]["messages"][2]
+    assert replayed["reasoning_content"] == "I should list the results first."
+    assert replayed["tool_calls"][0]["id"] == "t1" and "refusal" not in replayed
+    assert bodies[1]["messages"][3] == {"role": "tool", "tool_call_id": "t1", "content": "[]"}
+    await c.close()
+
+
+async def test_model_without_tool_support_answers_from_the_digest(
+    client, domain_result, monkeypatch
+):
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        bodies.append(body)
+        if "tools" in body:
+            err = {"message": "No endpoints found that support tool use."}
+            return httpx.Response(404, json={"error": err})
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "From the digest."}}]})  # fmt: skip
+
+    uid = await _login(client)
+    case_id = await _seed_case(client, uid, domain_result)
+    await client.put(
+        "/llm/settings",
+        json={"provider": "openrouter", "model": "x/y", "api_key": "sk-or-test-0000"},
+    )
+    monkeypatch.setattr(runner, "build_client", lambda *a, **k: _openai_with(handler))
+    body = {"agent": "case-investigator", "scope": {"type": "case", "case_id": case_id}}
+    run = await _wait(client, (await client.post("/llm/runs", json=body)).json()["id"])
+    assert run["status"] == "done" and run["output_md"] == "From the digest."
+    assert [("tools" in b) for b in bodies] == [True, False]
+    assert run["steps"][0]["tool"] == "notice" and "cannot call tools" in run["steps"][0]["detail"]
+
+
+async def test_a_real_404_is_still_reported():
+    from app.llm.base import LLMError
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "model not found"}})
+
+    c = _openai_with(handler)
+    with pytest.raises(LLMError, match="not found"):
+        await c.turn(
+            "sys", [c.user_message("hi")], [{"name": "t", "description": "d", "parameters": {}}]
+        )
+    assert c.tools_unsupported is False
+    await c.close()
