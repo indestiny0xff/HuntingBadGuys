@@ -33,7 +33,7 @@
 - **Ready for a team.** Cases, shared reports, alerts, SSO, a versioned API and
   STIX, MISP, CSV and JSON export, started with one `docker compose up -d`.
 
-![The assistant investigating a case: tool steps, then a ranked assessment](docs/assistant-case-investigation.jpg)
+![The assistant investigating a case: tool steps, then a ranked assessment](docs/assistant-case-investigation.png)
 
 *The assistant working a case next to the scan results (demo data).*
 
