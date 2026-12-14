@@ -7,3 +7,5 @@ Caddyfile text eol=lf
 Makefile text eol=lf
 *.png binary
 *.mmdb binary
+# Windows batch files need CRLF to run reliably.
+*.cmd text eol=crlf

@@ -7,6 +7,13 @@ admin console under the Changelog tab.
 
 ## [1.3.1] - 2026-12-14
 
+### Added
+
+- Uninstall scripts attached to each release, one per system (Windows, Linux,
+  macOS). They ask before each step, then remove the server the desktop app
+  installed with its data, the app, and its settings folder, with a preview
+  mode (`HBG_DRY_RUN=1`) that changes nothing.
+
 ### Changed
 
 - The interface opens in light mode with the black theme by default (it was

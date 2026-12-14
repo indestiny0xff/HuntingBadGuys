@@ -118,6 +118,16 @@ Installing:
   At first start the app offers to put a shortcut on the desktop.
 - **macOS.** Open the `.dmg` and drag the app to Applications.
 
+Uninstalling: each release also carries an uninstall script per system
+(`HuntingBadGuys-uninstall-windows.cmd`, `-linux.sh`, `-mac.command`). It asks
+before each step, then removes the server the app installed and its data
+(optional), the app itself, and the app's settings folder. On Windows
+double-click it; on Linux and macOS run it with `sh <file>`. Set
+`HBG_DRY_RUN=1` to only print what would be removed. The usual ways also work
+for the app alone: Settings > Apps on Windows, `sudo apt remove
+hunting-bad-guys-desktop` on Linux, dragging the app to the Trash on macOS;
+those leave a server and its data in Docker untouched.
+
 Advanced settings (optional): before installing a server, or later from the
 dashboard, "Advanced settings" lists every server setting with its
 explanation: outbound proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`), single

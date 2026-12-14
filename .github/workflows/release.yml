@@ -104,6 +104,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           # Only the installers: the image build adds a summary artifact of its own.
@@ -115,6 +116,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Uninstall scripts: one per system (Linux and macOS share a script).
+          cp desktop/uninstall/HuntingBadGuys-uninstall-windows.cmd installers/
+          cp desktop/uninstall/uninstall-unix.sh installers/HuntingBadGuys-uninstall-linux.sh
+          cp desktop/uninstall/uninstall-unix.sh installers/HuntingBadGuys-uninstall-mac.command
           ls -la installers
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             flags=""
