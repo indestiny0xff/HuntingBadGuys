@@ -106,6 +106,25 @@ At first start the app asks one question:
 
 Either way the platform opens in its own window and you sign in as usual.
 
+Installing:
+
+- **Windows.** The installer asks where to install and whether it is for you or
+  for every user, then offers three options: a desktop shortcut, a Start menu
+  entry, and adding the `huntingbadguys` command to PATH so the app starts from
+  a terminal. The choices are remembered for the next update, and the
+  uninstaller (Settings, Apps) removes all three.
+- **Linux.** `sudo apt install ./HuntingBadGuys-<version>-linux-amd64.deb` adds
+  the app to the applications menu and installs the `huntingbadguys` command.
+  At first start the app offers to put a shortcut on the desktop.
+- **macOS.** Open the `.dmg` and drag the app to Applications.
+
+Advanced settings (optional): before installing a server, or later from the
+dashboard, "Advanced settings" lists every server setting with its
+explanation: outbound proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`), single
+sign-on, email, AI assistant, scan limits, resources, and any extra
+`HUNTER_*` variable. Saving restarts the server. Access, ports, passwords and
+the image stay managed by the app.
+
 Good to know:
 
 - **Server mode needs Docker**: [Docker Desktop](https://docs.docker.com/desktop/)

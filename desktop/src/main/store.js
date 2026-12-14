@@ -6,7 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DEFAULTS = { mode: null, server: null, clients: [], lastClient: null, secrets: null };
+const DEFAULTS = { mode: null, server: null, clients: [], lastClient: null, secrets: null, shortcutOffer: null };
 
 class Store {
   /* `safe` is Electron's safeStorage (or a stand-in with the same methods). */

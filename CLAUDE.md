@@ -64,7 +64,12 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   `src/preload/preload.js` exposes a fixed list of requests; add a request
   there and in `main.js` together. The installer bundles the repository's
   `docker-compose.yml`, `Caddyfile` and `.env.example`, so keep them working
-  with only the variables `envfile.js` sets. `desktop/package.json` version
+  with only the variables `envfile.js` sets. `envfile.MANAGED` lists the
+  variables the app owns; everything else in `.env.example` shows up in the
+  launcher's Advanced settings with the comment above it as help text, so keep
+  those comments meaningful. `build/installer.nsh` + `build/path.ps1` are the
+  Windows installer page (shortcuts, PATH); `shortcut.js` is the Linux desktop
+  shortcut. `desktop/package.json` version
   must equal `pyproject.toml` (CI checks it).
 - `app/config.py` all settings; every new option needs a line in `.env.example`.
 

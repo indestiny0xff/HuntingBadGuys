@@ -160,6 +160,113 @@ function renderEnv(template, values) {
   return lines.join('\n').replace(/\n*$/, '\n');
 }
 
+// ── Advanced settings ─────────────────────────────────────────────────────
+
+/* Decided by the app (access, secrets, image): never edited by hand, so the
+   installed server and what the launcher shows cannot drift apart. */
+const MANAGED = new Set([
+  'SITE_ADDRESS', 'ACME_EMAIL', 'HUNTER_PUBLIC_URL', 'HUNTER_PRODUCTION', 'HTTP_PORT', 'HTTPS_PORT', 'BIND_ADDR',
+  'HUNTER_JWT_SECRET', 'HUNTER_ADMIN_USER', 'HUNTER_ADMIN_PASSWORD', 'HUNTER_INVITE_CODE',
+  'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD',
+  'APP_IMAGE', 'APP_VERSION', 'ENV_FILE', 'PLAYWRIGHT_VERSION',
+  // Set by the compose file for the containers themselves.
+  'HUNTER_DB_DSN', 'HUNTER_DATA_DIR', 'HUNTER_GEOIP_DB',
+]);
+
+/* Read by docker-compose.yml but not listed in .env.example. */
+const PROXY_SETTINGS = [
+  { key: 'HTTP_PROXY', help: 'Proxy for outbound HTTP requests of the server (scans, feeds, certificates), for example http://proxy.example.com:3128. Leave empty for a direct connection.' },
+  { key: 'HTTPS_PROXY', help: 'Proxy for outbound HTTPS requests. Usually the same value as HTTP_PROXY.' },
+  { key: 'NO_PROXY', help: 'Hosts reached without the proxy, separated by commas. The names the services need (localhost, 127.0.0.1, app, db) are always kept.' },
+];
+const NO_PROXY_REQUIRED = ['localhost', '127.0.0.1', 'app', 'db'];
+const PROXY_URL_RE = /^(https?|socks5h?):\/\/[^\s/]+(\/\S*)?$/i;
+const KEY_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
+const GROUPS = [
+  [/^(HTTP_PROXY|HTTPS_PROXY|NO_PROXY)$/, 'Outbound proxy'],
+  [/^HUNTER_(APP_NAME|THEME)$/, 'Name and theme'],
+  [/^HUNTER_(SESSION_HOURS|ADMIN_USERNAMES|ACCESS_REQUEST_EMAIL)$/, 'Accounts'],
+  [/^HUNTER_OIDC_/, 'Single sign-on'],
+  [/^HUNTER_SMTP_/, 'Email'],
+  [/^HUNTER_(IAM_|REVIEW_)/, 'Teams and review'],
+  [/^HUNTER_LLM_/, 'AI assistant'],
+  [/^HUNTER_TOR_/, 'Tor'],
+  [/^HUNTER_FEED_/, 'Feeds'],
+  [/^APP_(CPUS|MEMORY)$/, 'Resources'],
+  [/^HUNTER_/, 'Scanning and limits'],
+];
+
+function groupOf(key) {
+  const found = GROUPS.find(([re]) => re.test(key));
+  return found ? found[1] : 'Other';
+}
+
+function isSecretKey(key) {
+  return /(PASSWORD|SECRET|API_KEY|TOKEN)/.test(key);
+}
+
+/* A custom variable may only be a HUNTER_* application setting. */
+function editableKey(key, known) {
+  if (!KEY_RE.test(key) || MANAGED.has(key)) return false;
+  return known.has(key) || key.startsWith('HUNTER_');
+}
+
+/* Every setting a person may change: the ones documented in .env.example
+   (with the comment above each as its help text), the proxy trio, and any
+   extra HUNTER_* variable already present in the server's file. */
+function listSettings(template, envText = '') {
+  const current = parseEnv(envText);
+  const out = PROXY_SETTINGS.map(({ key, help }) => ({ key, help, default: '' }));
+  let comment = [];
+  for (const line of String(template).split(/\r?\n/)) {
+    const match = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
+    if (match) {
+      if (!MANAGED.has(match[1])) out.push({ key: match[1], help: comment.join(' '), default: match[2] });
+      comment = [];
+    } else if (/^#\s?/.test(line) && !/^#\s*[-=]{3,}/.test(line)) {
+      comment.push(line.replace(/^#\s?/, '').trim());
+    } else {
+      comment = [];
+    }
+  }
+  const known = new Set(out.map((item) => item.key));
+  for (const key of Object.keys(current)) {
+    if (!known.has(key) && editableKey(key, known)) out.push({ key, help: 'Added by you.', default: '', custom: true });
+  }
+  return out.map((item) => ({
+    ...item,
+    value: Object.prototype.hasOwnProperty.call(current, item.key) ? current[item.key] : item.default,
+    group: item.custom ? 'Other' : groupOf(item.key),
+    secret: isSecretKey(item.key),
+  }));
+}
+
+/* Check what the interface sent and return the values to write. */
+function cleanSettings(values, template) {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return {};
+  const known = new Set(listSettings(template).map((item) => item.key));
+  const out = {};
+  for (const [rawKey, rawValue] of Object.entries(values)) {
+    const key = String(rawKey).trim();
+    if (MANAGED.has(key)) throw new Error(`${key} is set by the app and cannot be changed here`);
+    if (!editableKey(key, known)) throw new Error(`${key} is not a setting of the server. Extra variables must start with HUNTER_`);
+    const value = safeValue(rawValue == null ? '' : rawValue).trim();
+    if (value.length > 4000) throw new Error(`${key} is too long`);
+    out[key] = value;
+  }
+  for (const key of ['HTTP_PROXY', 'HTTPS_PROXY']) {
+    if (out[key] && !PROXY_URL_RE.test(out[key])) {
+      throw new Error(`${key} must look like http://proxy.example.com:3128`);
+    }
+  }
+  if (out.NO_PROXY) {
+    const hosts = out.NO_PROXY.split(',').map((h) => h.trim()).filter(Boolean);
+    for (const host of NO_PROXY_REQUIRED) if (!hosts.includes(host)) hosts.push(host);
+    out.NO_PROXY = hosts.join(',');
+  }
+  return out;
+}
+
 /* Everything the desktop app decides for a server install. */
 function serverEnv({ template, options, secrets, image, version, envPath, lanIp }) {
   if (!USERNAME_RE.test(options.adminUser || '')) {
@@ -167,6 +274,7 @@ function serverEnv({ template, options, secrets, image, version, envPath, lanIp 
   }
   const exposure = exposureSettings({ ...options, lanIp });
   const values = {
+    ...cleanSettings(options.advanced, template),
     ...exposure,
     ...secrets,
     HUNTER_ADMIN_USER: options.adminUser,
@@ -197,6 +305,9 @@ module.exports = {
   teamAddress,
   validPort,
   exposureSettings,
+  MANAGED,
+  listSettings,
+  cleanSettings,
   renderEnv,
   serverEnv,
   parseEnv,

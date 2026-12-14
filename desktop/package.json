@@ -57,7 +57,14 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Hunting Bad Guys"
+      "shortcutName": "Hunting Bad Guys",
+      "include": "build/installer.nsh",
+      "license": "../LICENSE",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "uninstallDisplayName": "Hunting Bad Guys",
+      "deleteAppDataOnUninstall": false
     },
     "linux": {
       "target": [
@@ -70,7 +77,18 @@
       ],
       "category": "Network",
       "synopsis": "Threat intelligence platform: desktop app",
-      "maintainer": "Hunting Bad Guys contributors <noreply@users.noreply.github.com>"
+      "maintainer": "Hunting Bad Guys contributors <noreply@users.noreply.github.com>",
+      "executableName": "huntingbadguys",
+      "desktop": {
+        "entry": {
+          "Name": "Hunting Bad Guys",
+          "Comment": "Run a Hunting Bad Guys server or connect to one",
+          "Keywords": "security;threat;intelligence;investigation;",
+          "StartupWMClass": "Hunting Bad Guys",
+          "Terminal": "false"
+        }
+      },
+      "icon": "build/icons"
     },
     "mac": {
       "target": [

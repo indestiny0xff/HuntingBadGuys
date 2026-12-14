@@ -24,6 +24,22 @@ admin console under the Changelog tab.
     opening it.
   - The platform opens in a window with no desktop access of its own, confined
     to its server; other links open in the system browser.
+  - Advanced settings, at install and from the dashboard: outbound proxy,
+    single sign-on, email, AI assistant, limits, resources and extra
+    `HUNTER_*` variables, each with its explanation. Values are checked, the
+    settings the app manages (access, ports, secrets, image) cannot be
+    overridden, and saving restarts the server.
+  - Windows installer: install location, per-user or all users, licence, and a
+    page offering a desktop shortcut, a Start menu entry and a `huntingbadguys`
+    command on PATH (a `bin` folder with a launcher, not the program folder).
+    Choices are remembered across updates and undone by the uninstaller.
+  - Linux package: applications-menu entry with icons at the standard sizes, a
+    `huntingbadguys` command, and an in-app offer to add a desktop shortcut.
+  - A server installed with a domain name is considered ready when its
+    containers are healthy; if the public address does not answer from the
+    machine itself, the app says so and explains what to check instead of
+    reporting a failed install.
+  - The launcher uses a plain white theme.
 - The server image is published to GitHub Container Registry
   (`ghcr.io/indestiny0xff/huntingbadguys`) by a release workflow that also
   builds the installers.

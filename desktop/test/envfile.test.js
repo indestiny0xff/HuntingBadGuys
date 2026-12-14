@@ -89,3 +89,52 @@ test('the network address is the first external IPv4', () => {
   assert.equal(envfile.lanAddress({ a: [v4('169.254.83.107')], b: [v4('203.0.113.9')], c: [v4('172.20.1.4')] }), '172.20.1.4');
   assert.equal(envfile.lanAddress({ a: [v4('172.32.0.1')] }), '172.32.0.1');
 });
+
+const ADV_TEMPLATE = [
+  '# Name shown in the interface.',
+  'HUNTER_APP_NAME=Hunting Bad Guys',
+  '',
+  '# Secret that signs sessions.',
+  'HUNTER_JWT_SECRET=CHANGE_ME',
+  '# Mail server.',
+  '# Leave empty to turn mail off.',
+  'HUNTER_SMTP_HOST=',
+  'HUNTER_SMTP_PASSWORD=',
+  'HTTP_PORT=80',
+  '',
+].join('\n');
+
+test('advanced settings list what may be edited, with help and current values', () => {
+  const list = envfile.listSettings(ADV_TEMPLATE, 'HUNTER_SMTP_HOST=mail.example.com\nHUNTER_FUTURE_OPTION=1\nHUNTER_JWT_SECRET=abc\n');
+  const byKey = Object.fromEntries(list.map((item) => [item.key, item]));
+  assert.deepEqual(list.slice(0, 3).map((item) => item.key), ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY']);
+  assert.equal(byKey.HTTP_PROXY.group, 'Outbound proxy');
+  assert.equal(byKey.HUNTER_APP_NAME.value, 'Hunting Bad Guys');
+  assert.equal(byKey.HUNTER_APP_NAME.help, 'Name shown in the interface.');
+  assert.equal(byKey.HUNTER_SMTP_HOST.value, 'mail.example.com');
+  assert.equal(byKey.HUNTER_SMTP_HOST.help, 'Mail server. Leave empty to turn mail off.');
+  assert.equal(byKey.HUNTER_SMTP_PASSWORD.secret, true);
+  assert.equal(byKey.HUNTER_FUTURE_OPTION.custom, true);
+  // Managed by the app: never offered.
+  assert.equal(byKey.HUNTER_JWT_SECRET, undefined);
+  assert.equal(byKey.HTTP_PORT, undefined);
+});
+
+test('advanced settings refuse managed, unknown and malformed values', () => {
+  assert.throws(() => envfile.cleanSettings({ HUNTER_JWT_SECRET: 'x' }, ADV_TEMPLATE), /set by the app/);
+  assert.throws(() => envfile.cleanSettings({ POSTGRES_PASSWORD: 'x' }, ADV_TEMPLATE), /set by the app/);
+  assert.throws(() => envfile.cleanSettings({ PATH: '/tmp' }, ADV_TEMPLATE), /not a setting/);
+  assert.throws(() => envfile.cleanSettings({ 'HUNTER_X=1\nHUNTER_JWT_SECRET': 'x' }, ADV_TEMPLATE), /not a setting/);
+  assert.throws(() => envfile.cleanSettings({ HUNTER_APP_NAME: 'a\nHUNTER_JWT_SECRET=x' }, ADV_TEMPLATE), /line breaks/);
+  assert.throws(() => envfile.cleanSettings({ HTTP_PROXY: 'proxy:3128' }, ADV_TEMPLATE), /must look like/);
+  assert.deepEqual(envfile.cleanSettings(null, ADV_TEMPLATE), {});
+  assert.deepEqual(envfile.cleanSettings({ HUNTER_FUTURE_OPTION: ' 1 ' }, ADV_TEMPLATE), { HUNTER_FUTURE_OPTION: '1' });
+});
+
+test('a proxy keeps the internal hosts out of it', () => {
+  const out = envfile.cleanSettings({ HTTP_PROXY: 'http://proxy.example.com:3128', NO_PROXY: 'intranet.example.com' }, ADV_TEMPLATE);
+  assert.equal(out.NO_PROXY, 'intranet.example.com,localhost,127.0.0.1,app,db');
+  const text = envfile.renderEnv(ADV_TEMPLATE, out);
+  assert.match(text, /^HTTP_PROXY=http:\/\/proxy\.example\.com:3128$/m);
+  assert.match(text, /^HUNTER_JWT_SECRET=CHANGE_ME$/m);
+});

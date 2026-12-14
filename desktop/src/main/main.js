@@ -8,6 +8,7 @@ const path = require('node:path');
 const appwindow = require('./appwindow');
 const docker = require('./docker');
 const policy = require('./policy');
+const shortcut = require('./shortcut');
 const { Server, DEFAULT_PORT } = require('./server');
 const { Store } = require('./store');
 const envfile = require('./envfile');
@@ -33,6 +34,14 @@ function resourcesDir() {
   return app.isPackaged ? path.join(process.resourcesPath, 'server') : path.join(__dirname, '..', '..', '..');
 }
 
+/* Linux only: whether to offer a desktop icon (Windows asks in its installer,
+   macOS has no such habit). */
+function shortcutOffer() {
+  if (process.platform !== 'linux' || !app.isPackaged || store.get('shortcutOffer')) return false;
+  const found = shortcut.state({ desktopDir: app.getPath('desktop') });
+  return found.available && !found.exists;
+}
+
 function createLauncher() {
   if (launcher && !launcher.isDestroyed()) {
     launcher.show();
@@ -47,7 +56,7 @@ function createLauncher() {
     title: 'Hunting Bad Guys',
     icon: ICON,
     autoHideMenuBar: true,
-    backgroundColor: '#03050a',
+    backgroundColor: '#ffffff',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
@@ -140,7 +149,18 @@ function registerBridge() {
     lastClient: store.get('lastClient'),
     suggestedPort: await Server.suggestPort(DEFAULT_PORT),
     lanAddress: await envfile.teamAddress(),
+    shortcutOffer: shortcutOffer(),
   }));
+  handle('app:shortcut', async () => {
+    if (process.platform !== 'linux') throw new Error('Not available on this system');
+    await shortcut.create({ desktopDir: app.getPath('desktop') });
+    store.set('shortcutOffer', 'done');
+    return true;
+  });
+  handle('app:shortcutDismiss', () => {
+    store.set('shortcutOffer', 'dismissed');
+    return true;
+  });
   handle('app:setMode', (mode) => {
     if (![null, 'server', 'client'].includes(mode)) throw new Error('Unknown mode');
     store.set('mode', mode);
@@ -171,6 +191,7 @@ function registerBridge() {
       adminUser: String((options && options.adminUser) || '').trim(),
       domain: String((options && options.domain) || '').trim(),
       email: String((options && options.email) || '').trim().slice(0, 254),
+      advanced: options && options.advanced && typeof options.advanced === 'object' ? options.advanced : {},
     };
     const result = await server.install(clean, (progress) => send('server:progress', progress));
     store.set('mode', 'server');
@@ -188,6 +209,9 @@ function registerBridge() {
   handle('server:logs', () => server.logs());
   handle('server:update', () => server.update((progress) => send('server:progress', progress)));
   handle('server:open', () => openOwnServer());
+  handle('server:settings', () => server.settings());
+  handle('server:checkSettings', (values) => Object.keys(envfile.cleanSettings(values, server.template())).length);
+  handle('server:configure', (values) => server.configure(values, (progress) => send('server:progress', progress)));
   handle('server:credentials', () => store.getSecrets());
   handle('server:backup', async () => {
     const stamp = new Date().toISOString().slice(0, 10);

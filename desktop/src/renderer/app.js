@@ -3,7 +3,7 @@
    (see preload.js). All text built from data goes through esc(). */
 (function () {
   const view = document.getElementById('view');
-  const S = { app: null, docker: null, options: null, install: null, pollTimer: null };
+  const S = { app: null, docker: null, options: null, install: null, pollTimer: null, advanced: {}, settings: null };
 
   const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -46,7 +46,11 @@
       + '<button class="choice" data-go="client"><span class="kicker">Join</span><b>Connect to a server</b>'
       + '<span>Someone already runs a server. Enter the address they gave you and sign in.</span>'
       + '<small>Nothing else to install.</small></button>'
-      + '</div>',
+      + '</div>'
+      + (S.app && S.app.shortcutOffer ? '<div class="note ok" id="shortcut-offer"><b>Want an icon on your desktop?</b>'
+        + 'The app is already in your applications menu, and the command <span class="mono">huntingbadguys</span> starts it from a terminal.'
+        + '<div class="actions"><button class="btn small primary" data-act="shortcut">Add a desktop shortcut</button>'
+        + '<button class="btn small" data-act="shortcut-dismiss">No thanks</button></div></div>' : ''),
     );
   }
 
@@ -104,6 +108,8 @@
       + '<small>Without https:// in front.</small></div>'
       + '<div class="field"><label for="admin">Administrator name</label><input type="text" id="admin" value="' + esc(o.adminUser) + '" maxlength="32" spellcheck="false">'
       + '<small>A strong password is generated for you.</small></div></div>'
+      + '<p><button class="link" data-act="advanced-install">Advanced settings</button> '
+      + (Object.keys(S.advanced).length ? '<b>' + Object.keys(S.advanced).length + ' changed</b>' : 'Optional: outbound proxy, single sign-on, email, AI assistant, limits.') + '</p>'
       + '<div class="actions"><button class="btn primary" data-act="install">Install the server</button><button class="btn" data-go="welcome">Back</button></div>'
       + '<div id="msg"></div>',
     );
@@ -125,6 +131,7 @@
       adminUser: document.getElementById('admin').value.trim(),
       domain: document.getElementById('domain').value.trim(),
       email: '',
+      advanced: S.advanced,
     };
   }
 
@@ -177,9 +184,81 @@
       + kvRow('Password', r.credentials.adminPassword, true)
       + kvRow('Invite code', r.credentials.inviteCode, true)
       + '</dl>'
+      + (r.reachable === false ? unreachableNote(r.server.publicUrl) : '')
       + '<p>Teammates install this app, choose <b>Connect to a server</b> and enter the address. They create their account with the invite code, or you create it for them in the admin console.</p>'
       + '<div class="actions"><button class="btn primary" data-act="open-server" autofocus>Open the app</button><button class="btn" data-go="dashboard">Go to the dashboard</button></div>',
     );
+  }
+
+  function unreachableNote(url) {
+    return '<div class="note"><b>The server runs, but this computer cannot open ' + esc(url) + ' yet</b>'
+      + 'Check that the domain name points to this machine and that ports 80 and 443 are open to the internet. '
+      + 'The certificate is requested as soon as the address is reachable. If the address works from another network, you can ignore this.</div>';
+  }
+
+  // ── Server: advanced settings ─────────────────────────────────────────────
+  /* where: "install" keeps the changes for the coming install, "server"
+     writes them to the running server and restarts it. */
+  async function showSettings(where) {
+    let list;
+    try { list = await ask('server:settings'); } catch (e) { fail(e); return; }
+    if (where === 'install') {
+      list = list.map((item) => (Object.prototype.hasOwnProperty.call(S.advanced, item.key) ? { ...item, value: S.advanced[item.key] } : item));
+      for (const key of Object.keys(S.advanced)) {
+        if (!list.some((item) => item.key === key)) list.push({ key, value: S.advanced[key], default: '', help: 'Added by you.', group: 'Other', secret: false });
+      }
+    }
+    S.settings = { where, initial: Object.fromEntries(list.map((item) => [item.key, item.value])) };
+    const groups = [];
+    for (const item of list) {
+      let group = groups.find((g) => g.name === item.group);
+      if (!group) { group = { name: item.group, items: [] }; groups.push(group); }
+      group.items.push(item);
+    }
+    const field = (item) =>
+      '<div class="field setting" data-search="' + esc((item.key + ' ' + item.help).toLowerCase()) + '">'
+      + '<label for="s-' + esc(item.key) + '">' + esc(item.key) + '</label>'
+      + '<input type="' + (item.secret ? 'password' : 'text') + '" id="s-' + esc(item.key) + '" data-key="' + esc(item.key) + '" value="' + esc(item.value) + '" spellcheck="false" autocomplete="off">'
+      + '<small>' + esc(item.help) + (item.default && item.default.length < 60 ? ' Default: ' + esc(item.default) : '') + '</small></div>';
+    render(
+      '<h1>Advanced settings</h1>'
+      + '<p class="lede">Optional. Every setting has a working default; change only what you need. '
+      + (where === 'server' ? 'Saving restarts the server, which takes about a minute.' : 'They are applied when the server is installed and can be changed later from the dashboard.') + '</p>'
+      + '<div class="field"><label for="s-filter">Find a setting</label><input type="text" id="s-filter" placeholder="proxy, smtp, oidc, llm ..." spellcheck="false" autocomplete="off"></div>'
+      + groups.map((g, i) => '<details class="group"' + (i === 0 ? ' open' : '') + '><summary>' + esc(g.name) + '<span>' + g.items.length + '</span></summary>'
+        + g.items.map(field).join('') + '</details>').join('')
+      + '<details class="group"><summary>Add another variable<span>HUNTER_*</span></summary>'
+      + '<div class="row"><div class="field"><label for="s-new-key">Name</label><input type="text" id="s-new-key" placeholder="HUNTER_..." spellcheck="false" autocomplete="off"></div>'
+      + '<div class="field"><label for="s-new-value">Value</label><input type="text" id="s-new-value" spellcheck="false" autocomplete="off"></div></div>'
+      + '<small>For an application setting that is not listed above. Access, ports, passwords and the image are managed by the app and cannot be set here.</small></details>'
+      + '<div class="actions"><button class="btn primary" data-act="settings-save">' + (where === 'server' ? 'Save and restart the server' : 'Use these settings') + '</button>'
+      + '<button class="btn" data-act="settings-back">Back</button></div><div id="msg"></div>',
+    );
+  }
+
+  function changedSettings() {
+    const changed = {};
+    for (const input of view.querySelectorAll('input[data-key]')) {
+      if (input.value !== S.settings.initial[input.dataset.key]) changed[input.dataset.key] = input.value;
+    }
+    const key = document.getElementById('s-new-key').value.trim().toUpperCase();
+    if (key) changed[key] = document.getElementById('s-new-value').value;
+    return changed;
+  }
+
+  function filterSettings(text) {
+    const needle = text.trim().toLowerCase();
+    for (const group of view.querySelectorAll('details.group')) {
+      const fields = group.querySelectorAll('.setting');
+      if (!fields.length) continue;
+      let shown = 0;
+      for (const f of fields) {
+        f.hidden = Boolean(needle) && !f.dataset.search.includes(needle);
+        if (!f.hidden) shown += 1;
+      }
+      group.hidden = shown === 0;
+      if (needle && shown) group.open = true;
+    }
   }
 
   // ── Server: dashboard ─────────────────────────────────────────────────────
@@ -210,12 +289,14 @@
       + (st.running ? '<button class="btn" data-act="stop">Stop</button>' : '') + '</div>'
       + (outdated ? '<div class="note"><b>Server update available</b>The server runs version ' + esc(info.version) + ' and this app is version ' + esc(S.app.version)
         + '. <button class="link" data-act="update">Update the server</button></div>' : '')
+      + (up && info.exposure === 'domain' && st.reachable === false ? unreachableNote(info.publicUrl) : '')
       + '<h2>Share with your team</h2><dl class="kv">' + kvRow('Address', info.publicUrl, true)
       + '<dt>Access</dt><dd>' + esc({ local: 'Only this computer', lan: 'People on my network', domain: 'Internet (HTTPS)' }[info.exposure] || info.exposure) + '</dd><dd></dd></dl>'
       + '<h2>Manage</h2><div class="actions">'
       + '<button class="btn" data-act="credentials">Show the admin credentials</button>'
       + '<button class="btn" data-act="backup">Back up the database</button>'
       + '<button class="btn" data-act="logs">View logs</button>'
+      + '<button class="btn" data-act="advanced-server">Advanced settings</button>'
       + '<button class="btn danger" data-act="remove-ask">Remove the server</button></div>';
   }
 
@@ -249,6 +330,7 @@
   const GO = { welcome: showWelcome, server: () => (S.app.serverInstalled ? showDashboard() : showDocker()), client: showClient, dashboard: showDashboard };
 
   view.addEventListener('change', (e) => { if (e.target.name === 'exposure') syncExposure(); });
+  view.addEventListener('input', (e) => { if (e.target.id === 's-filter') filterSettings(e.target.value); });
   view.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     if (e.target.id === 'curl' || e.target.id === 'cname') view.querySelector('[data-act="client-add"]').click();
@@ -268,6 +350,13 @@
     const act = el.dataset.act;
     try {
       if (act === 'copy') { await ask('app:copy', el.dataset.text); toast('Copied'); }
+      else if (act === 'shortcut' || act === 'shortcut-dismiss') {
+        await ask(act === 'shortcut' ? 'app:shortcut' : 'app:shortcutDismiss');
+        if (S.app) S.app.shortcutOffer = false;
+        const offer = document.getElementById('shortcut-offer');
+        if (offer) offer.remove();
+        if (act === 'shortcut') toast('Shortcut added to your desktop');
+      }
       else if (act === 'docker-check') showDocker();
       else if (act === 'docker-help') await ask('docker:help');
       else if (act === 'docker-start') {
@@ -280,6 +369,28 @@
           if (d.state === 'ready') break;
         }
         showDocker();
+      }
+      else if (act === 'advanced-install') { S.options = readOptions(); await showSettings('install'); }
+      else if (act === 'advanced-server') await showSettings('server');
+      else if (act === 'settings-back') { if (S.settings.where === 'server') showDashboard(); else showOptions(); }
+      else if (act === 'settings-save') {
+        const changed = changedSettings();
+        if (S.settings.where === 'install') {
+          const merged = { ...S.advanced, ...changed };
+          await ask('server:checkSettings', merged);
+          S.advanced = merged;
+          showOptions();
+          toast(Object.keys(merged).length ? 'Settings kept for the install' : 'Nothing changed');
+        } else if (!Object.keys(changed).length) {
+          toast('Nothing changed');
+        } else {
+          el.disabled = true; el.textContent = 'Saving and restarting';
+          try {
+            await ask('server:configure', changed);
+            showDashboard();
+            toast('Settings saved, server restarted');
+          } finally { if (el.isConnected) { el.disabled = false; el.textContent = 'Save and restart the server'; } }
+        }
       }
       else if (act === 'options') showOptions();
       else if (act === 'install') runInstall();

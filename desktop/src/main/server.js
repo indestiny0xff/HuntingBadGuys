@@ -126,9 +126,12 @@ class Server {
 
     say('wait', 'Waiting for the application to answer');
     const local = this.localUrl(env.values);
-    if (!(await this.waitHealthy(local, 180))) {
+    if (!(await this.waitReady(180))) {
       throw new Error('The server started but does not answer yet. Give it a minute, then press Start.');
     }
+    // A domain install is ready when its containers are; whether the public
+    // address answers depends on DNS and the network, and is reported apart.
+    const reachable = options.exposure === 'domain' ? Boolean(await Server.health(local, 8000)) : true;
 
     const server = {
       exposure: options.exposure,
@@ -148,7 +151,7 @@ class Server {
     };
     const kept = this.store.setSecrets(credentials);
     say('done', 'Ready');
-    return { server, credentials, credentialsKept: kept };
+    return { server, credentials, credentialsKept: kept, reachable };
   }
 
   /* Address this machine itself uses to reach the server. */
@@ -172,10 +175,17 @@ class Server {
     }
   }
 
-  async waitHealthy(baseUrl, seconds) {
+  /* Docker's own health check of the application container: it does not
+     depend on this machine being able to reach its public address. */
+  static appHealthy(services) {
+    const app = services.find((s) => s.service === 'app');
+    return Boolean(app) && app.state === 'running' && app.health === 'healthy';
+  }
+
+  async waitReady(seconds) {
     const end = Date.now() + seconds * 1000;
     while (Date.now() < end) {
-      if (await Server.health(baseUrl)) return true;
+      if (Server.appHealthy(await docker.services(this.ctx))) return true;
       await new Promise((r) => setTimeout(r, 2500));
     }
     return false;
@@ -190,14 +200,25 @@ class Server {
     if (engine.state !== 'ready') return { installed: true, running: false, docker: engine.state, info };
     const [services, health] = await Promise.all([docker.services(this.ctx), Server.health(info.localUrl)]);
     const running = services.length > 0 && services.every((s) => s.state === 'running');
-    return { installed: true, running, healthy: Boolean(health), version: health ? health.version : null, services, docker: 'ready', info };
+    const healthy = Server.appHealthy(services);
+    return {
+      installed: true,
+      running,
+      healthy,
+      // Only meaningful for a domain install: the public address answers from here.
+      reachable: info.exposure === 'domain' ? Boolean(health) : healthy,
+      version: health ? health.version : null,
+      services,
+      docker: 'ready',
+      info,
+    };
   }
 
   async start(onProgress = () => {}) {
     this.syncResources();
     const up = await docker.composeStream(this.ctx, ['up', '-d', '--no-build'], (line) => onProgress({ stage: 'start', line }));
     if (!up.ok) throw new Error('Docker could not start the server.');
-    return this.waitHealthy(this.info().localUrl, 120);
+    return this.waitReady(120);
   }
 
   async stop() {
@@ -209,6 +230,28 @@ class Server {
   async logs(lines = 300) {
     const out = await docker.compose(this.ctx, ['logs', '--no-color', '--tail', String(lines)], { timeout: 60000 });
     return out.stdout || out.stderr;
+  }
+
+  // ── Advanced settings ────────────────────────────────────────────────────
+
+  template() {
+    return fs.readFileSync(path.join(this.resources, '.env.example'), 'utf8');
+  }
+
+  /* Editable settings with their current values (the defaults before install). */
+  settings() {
+    return envfile.listSettings(this.template(), this.installed ? fs.readFileSync(this.envPath, 'utf8') : '');
+  }
+
+  /* Write changed settings and restart the services that use them. */
+  async configure(values, onProgress = () => {}) {
+    if (!this.installed) throw new Error('Install the server first');
+    const clean = envfile.cleanSettings(values, this.template());
+    const text = fs.readFileSync(this.envPath, 'utf8');
+    fs.writeFileSync(this.envPath, envfile.renderEnv(text, clean), { mode: 0o600 });
+    const ready = await this.start(onProgress);
+    if (!ready) throw new Error('The settings were saved but the server does not answer. Open "View logs", fix the value and save again.');
+    return Object.keys(clean).length;
   }
 
   /* Move the server to the version of this desktop app. */
