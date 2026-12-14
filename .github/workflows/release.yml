@@ -97,6 +97,9 @@ jobs:
   publish:
     name: Attach installers to the release
     needs: [image, desktop]
+    # One platform failing to build must not hold back the others; without the
+    # server image, though, a new server install could not download anything.
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
