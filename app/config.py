@@ -20,7 +20,7 @@ class Settings(BaseSettings):
 
     # ── Branding ───────────────────────────────────────────────────────────────
     app_name: str = "Hunting Bad Guys"
-    theme: str = "purple"
+    theme: str = "black"
     # Public base URL (scheme + host), used for canonical links, sitemap and SSO
     # redirects. Example: https://hunt.example.com
     public_url: str = "http://localhost:8000"

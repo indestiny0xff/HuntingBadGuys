@@ -57,3 +57,24 @@ test('only a strictly newer release is offered as an update', () => {
   assert.equal(policy.isNewerVersion('', '1.3.0'), false);
   assert.equal(policy.isNewerVersion('latest', '1.3.0'), false);
 });
+
+test('server pages stay in the window; built-on-the-fly viewers and other sites do not', () => {
+  const server = 'http://192.168.1.20:8457';
+  for (const path of ['/', '/app', '/public', '/admin?tab=users', '/blog/some-post', '/docs', '/redoc', '/api/results/1/report']) {
+    assert.equal(policy.isAppPage(server, server + path), true, path);
+  }
+  for (const target of ['blob:' + server + '/6f1c', 'about:blank', 'http://192.168.1.20:9000/admin', 'https://example.com/admin', 'javascript:alert(1)', 'file:///etc/passwd']) {
+    assert.equal(policy.isAppPage(server, target), false, target);
+  }
+});
+
+test('pages without their own navigation get a way back', () => {
+  const server = 'https://hunt.example.com';
+  for (const path of ['/docs', '/redoc', '/api/results/1/report', '/blogger']) {
+    assert.equal(policy.needsBackButton(server, server + path), true, path);
+  }
+  for (const path of ['/', '/app', '/app/', '/public', '/intel', '/admin', '/login', '/blog', '/blog/post']) {
+    assert.equal(policy.needsBackButton(server, server + path), false, path);
+  }
+  assert.equal(policy.needsBackButton(server, 'https://example.com/docs'), false);
+});

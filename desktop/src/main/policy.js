@@ -48,6 +48,28 @@ function isSameServer(serverUrl, target) {
   return origin !== null && origin === originOf(serverUrl);
 }
 
+/* A page of the server that has an address (not a blob: or blank document the
+   app fills itself). In a browser the app opens some of these in a new tab;
+   the desktop app loads them in the same window. */
+function isAppPage(serverUrl, target) {
+  if (!isSameServer(serverUrl, target)) return false;
+  try {
+    const url = new URL(target);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/* Pages that carry their own link back to the app; the others get a
+   "Back to the app" button from the desktop window. */
+const HAS_NAV = ['/', '/app', '/public', '/intel', '/admin', '/login'];
+function needsBackButton(serverUrl, target) {
+  if (!isAppPage(serverUrl, target)) return false;
+  const path = new URL(target).pathname.replace(/\/+$/, '') || '/';
+  return !(HAS_NAV.includes(path) || path === '/blog' || path.startsWith('/blog/'));
+}
+
 /* Links that leave the server may only be handed to the system browser when
    they are ordinary web links. */
 function isExternalWebLink(target) {
@@ -80,4 +102,4 @@ function isNewerVersion(latest, current) {
   return b.pre && !a.pre;
 }
 
-module.exports = { normalizeServerUrl, originOf, isSameServer, isExternalWebLink, serverId, isNewerVersion };
+module.exports = { normalizeServerUrl, originOf, isSameServer, isAppPage, needsBackButton, isExternalWebLink, serverId, isNewerVersion };

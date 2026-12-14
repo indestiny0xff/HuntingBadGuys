@@ -27,9 +27,16 @@ function lockDown(contents, serverUrl) {
   contents.on('will-redirect', (event, target) => {
     if (!policy.isSameServer(serverUrl, target)) event.preventDefault();
   });
-  // New windows: the app opens its own pages (admin, Intel, blog) and the
-  // viewers it builds itself; everything else goes to the system browser.
+  // New windows: pages of the server replace the current one; only the
+  // documents the app builds on the fly (blob: and blank pop-ups it fills)
+  // get a window; everything else goes to the system browser.
   contents.setWindowOpenHandler(({ url }) => {
+    if (policy.isAppPage(serverUrl, url)) {
+      // Any page of the server (feeds, blog, admin, API reference): stay in
+      // this window.
+      contents.loadURL(url);
+      return { action: 'deny' };
+    }
     if (policy.isSameServer(serverUrl, url)) {
       return {
         action: 'allow',
@@ -45,6 +52,38 @@ function lockDown(contents, serverUrl) {
     }
     if (policy.isExternalWebLink(url)) shell.openExternal(url);
     return { action: 'deny' };
+  });
+  // Pages with no link back to the app (API reference, raw exports) get one.
+  // It is plain page content: a fixed link, no access to anything.
+  contents.on('did-finish-load', () => {
+    if (!policy.needsBackButton(serverUrl, contents.getURL())) return;
+    contents
+      .executeJavaScript(
+        `(() => {
+          if (document.getElementById('hbg-desktop-back') || !document.body) return;
+          const a = document.createElement('a');
+          a.id = 'hbg-desktop-back';
+          a.href = '/app';
+          a.textContent = 'Back to the app';
+          a.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483647;background:#111827;color:#fff;'
+            + 'font:600 13px system-ui,sans-serif;padding:9px 14px;border-radius:8px;text-decoration:none;'
+            + 'box-shadow:0 6px 20px rgba(0,0,0,.25)';
+          document.body.appendChild(a);
+        })()`,
+      )
+      .catch(() => {});
+  });
+  // No toolbar here, so Alt+Left / Alt+Right move through the pages visited.
+  contents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.alt || input.control || input.meta) return;
+    const history = contents.navigationHistory;
+    if (input.key === 'ArrowLeft' && history.canGoBack()) {
+      event.preventDefault();
+      history.goBack();
+    } else if (input.key === 'ArrowRight' && history.canGoForward()) {
+      event.preventDefault();
+      history.goForward();
+    }
   });
   contents.on('did-create-window', (child) => lockDown(child.webContents, serverUrl));
   contents.on('will-attach-webview', (event) => event.preventDefault());
@@ -74,7 +113,7 @@ function openServer({ id, url, title, icon }) {
     title: title || 'Hunting Bad Guys',
     icon,
     autoHideMenuBar: true,
-    backgroundColor: '#03050a',
+    backgroundColor: '#ffffff',
     webPreferences: { ...WEB_PREFS, partition },
   });
   lockDown(win.webContents, url);
@@ -84,6 +123,12 @@ function openServer({ id, url, title, icon }) {
     win.loadFile(path.join(__dirname, '..', 'renderer', 'unreachable.html'), {
       query: { url, reason: description },
     });
+  });
+  // Mouse back / forward buttons (Windows and Linux).
+  win.on('app-command', (_event, command) => {
+    const history = win.webContents.navigationHistory;
+    if (command === 'browser-backward' && history.canGoBack()) history.goBack();
+    else if (command === 'browser-forward' && history.canGoForward()) history.goForward();
   });
   win.on('closed', () => open.delete(id));
   open.set(id, win);

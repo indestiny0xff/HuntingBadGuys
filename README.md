@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.3.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.1-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -253,7 +253,7 @@ admin rights by listing the resulting username in `HUNTER_ADMIN_USERNAMES`.
 
 ```ini
 HUNTER_APP_NAME=Acme Threat Lab   # page titles, headers, emails, reports
-HUNTER_THEME=blue                 # purple (default), red, green, blue, black
+HUNTER_THEME=blue                 # black (default), purple, red, green, blue
 ```
 
 Both apply everywhere without rebuilding the image; restart the `app` service

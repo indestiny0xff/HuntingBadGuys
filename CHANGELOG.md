@@ -5,7 +5,28 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). This file is also shown in the
 admin console under the Changelog tab.
 
-## [Unreleased]
+## [1.3.1] - 2026-12-14
+
+### Changed
+
+- The interface opens in light mode with the black theme by default (it was
+  dark mode with the purple theme). A browser that already chose a mode or a
+  theme keeps it, and an existing `.env` with `HUNTER_THEME` set keeps that
+  theme. The desktop launcher uses the same white and black look.
+- Desktop app: nothing opens a new window any more. Public, Intel, Blog,
+  Admin, the API reference and every other page of the server load in the
+  same window. Pages without a link back show a "Back to the app" button, and
+  Alt+Left / Alt+Right and the mouse back and forward buttons move between
+  the pages visited. Only the viewers the app builds on the fly (report
+  preview, file content) still get a window, since they have no address to
+  load.
+- Light mode is plain white: boxes inside cards, badges, selected items and
+  checked options are white with an outline instead of grey fills. With the
+  black theme, text on black buttons is plain white.
+- Graphs in light mode: the relationship graph and the case graph use deeper
+  colours with dark labels on a white background, and the dashboard charts
+  use light-mode axes and tooltips.
+- Repository links point to the renamed repository.
 
 ## [1.3.0] - 2026-12-14
 

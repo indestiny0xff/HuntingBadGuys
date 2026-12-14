@@ -26,8 +26,8 @@ router = APIRouter()
 STATIC_DIR = pathlib.Path(__file__).resolve().parent.parent.parent / "static"
 _page_cache: dict[str, tuple[float, str]] = {}
 
-# Accent palettes. "purple" matches the original design; "black" is a
-# monochrome variant with deeper surfaces.
+# Accent palettes. "black" (monochrome) is the default; "purple" is the
+# original design. Pages open in light mode unless the browser chose dark.
 _THEMES: dict[str, dict[str, str]] = {
     "purple": {"accent": "#7c3aed", "accent2": "#6d28d9", "rgb": "124,58,237"},
     "red": {"accent": "#ef4444", "accent2": "#dc2626", "rgb": "239,68,68"},
@@ -40,7 +40,7 @@ _THEMES: dict[str, dict[str, str]] = {
 _THEME_SCRIPT = (
     "(function(){var T=" + str(list(_THEMES)).replace("'", '"') + ";"
     "function cur(){try{var t=localStorage.getItem('hbg-theme');if(T.indexOf(t)>=0)return t}catch(e){}"
-    "var m=document.querySelector('meta[name=app-theme]');return m?m.content:'purple'}"
+    "var m=document.querySelector('meta[name=app-theme]');return m?m.content:'black'}"
     "function apply(t){if(T.indexOf(t)<0)return;try{localStorage.setItem('hbg-theme',t)}catch(e){}"
     "var l=document.getElementById('branding-css');if(l)l.href='/branding.css?theme='+t;mark(t);"
     "document.querySelectorAll('.theme-menu.open').forEach(function(x){x.classList.remove('open')})}"
@@ -52,7 +52,7 @@ _THEME_SCRIPT = (
     "var open=!m.classList.contains('open');document.querySelectorAll('.theme-menu.open').forEach(function(x){x.classList.remove('open')});"
     "m.classList.toggle('open',open);ev.currentTarget.setAttribute('aria-expanded',open)};"
     "document.addEventListener('click',function(){document.querySelectorAll('.theme-menu.open').forEach(function(x){x.classList.remove('open')})});"
-    "function mode(){try{return localStorage.getItem('theme')||'dark'}catch(e){return 'dark'}}"
+    "function mode(){try{return localStorage.getItem('theme')||'light'}catch(e){return 'light'}}"
     "function setMode(m){var h=document.documentElement;if(m==='light')h.setAttribute('data-theme','light');"
     "else h.removeAttribute('data-theme');try{localStorage.setItem('theme',m)}catch(e){}"
     "document.querySelectorAll('.mode-btn .mode-icon').forEach(function(i){i.textContent=m==='light'?'\u263d':'\u2600'})}"
@@ -87,6 +87,46 @@ _THEME_CSS = (
 _BLACK_SURFACES = (
     "--bg:#000000;--surf:#050505;--surf-s:#050505;--surf2:#0a0a0a;--surf3:#111111;"
     "--border:#1f1f1f;--border2:#2a2a2a;"
+)
+
+
+# White mode with the black theme (the default look). The near-white accent of
+# the dark variant would vanish on white, so it becomes near-black; anything
+# that sits on that black is plain white, and the accent "tints" (which would
+# read as grey fills) become white boxes with a dark outline.
+_ON_BLACK = (
+    ".btn-primary,.btn-accent,.ai-run-btn,.auth-btn,.auth-tab.active,.btn-pdf,.alert-badge,"
+    ".fcnt,.tab.active,.uc-av,.pw-form button,.copy-btn:hover,.tour-dots i.on"
+)
+_TINTED = (
+    ".active-case-pill,.ai-agent.active,.ai-btn,.atag,.b-domain,.bkind,.btn-filter.active,"
+    ".case-item.active,.chip.on,.copy-btn,.es-ic,.ioc-cnt,.meta span,.opt:has(input:checked),"
+    ".store-item.active,.tag,.tag-case,.tool-ai,details[open]>summary,details[open] summary,"
+    ".empty-state,.cti-banner"
+)
+
+
+def _scoped(selectors: str, suffix: str = "") -> str:
+    return ",".join(f":root[data-theme=light] {one}{suffix}" for one in selectors.split(","))
+
+
+_LIGHT_BLACK = (
+    ":root[data-theme=light]{--accent:#111827;--accent2:#111827;--accent-rgb:17,24,39;"
+    "--accent-soft:#ffffff;--accent-line:rgba(17,24,39,.55);"
+    "--accent-g:linear-gradient(135deg,#111827,#111827)}\n"
+    + _scoped(_ON_BLACK)
+    + ","
+    + _scoped(_ON_BLACK, " *")
+    + "{color:#ffffff !important}\n"
+    + ":root[data-theme=light] .btn-primary .kbd{background:transparent;border-color:rgba(255,255,255,.7);"
+    "box-shadow:none}\n"
+    + ":root[data-theme=light] .btn-primary:hover:not(:disabled){background:#000000}\n"
+    + _scoped(_TINTED)
+    + "{background:#ffffff !important}\n"
+    + _scoped(
+        ".case-item.active,.store-item.active,.opt:has(input:checked),.chip.on,.btn-filter.active,.ai-agent.active"
+    )
+    + "{border-color:#111827 !important}\n"
 )
 
 
@@ -164,15 +204,10 @@ async def branding_css(theme: str | None = None) -> Response:
         # The black theme darkens the surfaces too, but only in dark mode so the
         # light palette stays readable when both are combined.
         + (":root:not([data-theme=light]){" + _BLACK_SURFACES + "}\n" if name == "black" else "")
-        # Its near-white accent would vanish on the white light mode: there the
-        # monochrome theme uses near-black instead.
-        + (
-            ":root[data-theme=light]{--accent:#111827;--accent2:#374151;--accent-rgb:17,24,39;"
-            "--accent-soft:rgba(17,24,39,.08);--accent-line:rgba(17,24,39,.4);"
-            "--accent-g:linear-gradient(135deg,#111827,#374151)}\n"
-            if name == "black"
-            else ""
-        )
+        # Light mode is plain white: boxes inside cards are white with a border,
+        # not grey fills.
+        + ":root[data-theme=light]{--surf2:#ffffff;--surf3:#f3f4f6}\n"
+        + (_LIGHT_BLACK if name == "black" else "")
     )
     return Response(css, media_type="text/css", headers={"Cache-Control": "no-cache"})
 

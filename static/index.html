@@ -1644,7 +1644,7 @@
       background: linear-gradient(135deg, var(--accent), var(--accent2));
       box-shadow: 0 4px 18px rgba(var(--accent-rgb),.3), inset 0 1px 0 rgba(255,255,255,.12)
     }
-    .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), #5b21b6); box-shadow: 0 6px 24px rgba(var(--accent-rgb),.45), inset 0 1px 0 rgba(255,255,255,.12); transform: translateY(-1px) }
+    .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 6px 24px rgba(var(--accent-rgb),.45), inset 0 1px 0 rgba(255,255,255,.12); transform: translateY(-1px) }
     .btn-primary:active { transform: scale(.98) }
     .btn-primary:disabled { opacity: .7 }
     .btn-primary.btn-sm { display: inline-flex; width: auto; margin-top: 0; padding: .42rem .95rem; font-size: .76rem; border-radius: 7px; box-shadow: 0 2px 10px rgba(var(--accent-rgb),.25) }
@@ -4240,7 +4240,7 @@
 
     // ── Theme toggle ──────────────────────────────────────────────────────────────
     (function () {
-      const saved = localStorage.getItem('theme') || 'dark';
+      const saved = localStorage.getItem('theme') || 'light';
       if (saved === 'light') {
         document.documentElement.setAttribute('data-theme', 'light');
         ['theme-btn', 'auth-theme-btn'].forEach(id => {
@@ -4863,15 +4863,21 @@
         <div class="stat-card"><div class="stat-value">${geoCount}</div><div class="stat-label">Countries</div></div>`;
     }
 
-    const _echartTheme = {
-      backgroundColor: 'transparent',
-      textStyle: { color: '#94a3b8', fontFamily: 'system-ui, sans-serif', fontSize: 11 },
-      title: { textStyle: { color: '#e2e8f0' } },
-      legend: { textStyle: { color: '#94a3b8' } },
-      categoryAxis: { axisLine: { lineStyle: { color: '#1e2d45' } }, axisLabel: { color: '#64748b' }, splitLine: { lineStyle: { color: '#1e2d45' } } },
-      valueAxis:    { axisLine: { lineStyle: { color: '#1e2d45' } }, axisLabel: { color: '#64748b' }, splitLine: { lineStyle: { color: '#1e2d45' } } },
-      tooltip: { backgroundColor: '#0f1423', borderColor: '#1e2d45', textStyle: { color: '#e2e8f0' } },
-    };
+    function _et() {
+      const light = _graphIsLight();
+      const line = light ? '#d7dce3' : '#1e2d45';
+      return {
+        backgroundColor: 'transparent',
+        textStyle: { color: light ? '#475569' : '#94a3b8', fontFamily: 'system-ui, sans-serif', fontSize: 11 },
+        title: { textStyle: { color: light ? '#0f172a' : '#e2e8f0' } },
+        legend: { textStyle: { color: light ? '#334155' : '#94a3b8' } },
+        categoryAxis: { axisLine: { lineStyle: { color: line } }, axisLabel: { color: light ? '#475569' : '#64748b' }, splitLine: { lineStyle: { color: line } } },
+        valueAxis:    { axisLine: { lineStyle: { color: line } }, axisLabel: { color: light ? '#475569' : '#64748b' }, splitLine: { lineStyle: { color: line } } },
+        tooltip: light
+          ? { backgroundColor: '#ffffff', borderColor: '#cdd2da', textStyle: { color: '#0f172a' } }
+          : { backgroundColor: '#0f1423', borderColor: '#1e2d45', textStyle: { color: '#e2e8f0' } },
+      };
+    }
 
     function _initChart(id) {
       if (_dashCharts[id]) { try { _dashCharts[id].dispose(); } catch {} }
@@ -4899,12 +4905,12 @@
         if (c) {
           const dates = _timeSeriesDates([s.wCreated, s.wUpdated]);
           c.setOption({
-            ..._echartTheme,
-            tooltip: { ..._echartTheme.tooltip, trigger: 'axis' },
-            legend: { ..._echartTheme.legend, data: ['WHOIS Created', 'WHOIS Updated'], bottom: 0 },
+            ..._et(),
+            tooltip: { ..._et().tooltip, trigger: 'axis' },
+            legend: { ..._et().legend, data: ['WHOIS Created', 'WHOIS Updated'], bottom: 0 },
             grid: { top: 10, right: 20, bottom: 40, left: 45 },
-            xAxis: { ..._echartTheme.categoryAxis, type: 'category', data: dates, axisLabel: { rotate: 30, color: '#64748b', fontSize: 10 } },
-            yAxis: { ..._echartTheme.valueAxis, type: 'value', minInterval: 1 },
+            xAxis: { ..._et().categoryAxis, type: 'category', data: dates, axisLabel: { rotate: 30, color: '#64748b', fontSize: 10 } },
+            yAxis: { ..._et().valueAxis, type: 'value', minInterval: 1 },
             series: [
               { name: 'WHOIS Created',type: 'line', data: dates.map(d => s.wCreated[d]  || 0), smooth: true, lineStyle: { color: '#22c55e' }, itemStyle: { color: '#22c55e' } },
               { name: 'WHOIS Updated',type: 'line', data: dates.map(d => s.wUpdated[d]  || 0), smooth: true, lineStyle: { color: '#f59e0b' }, itemStyle: { color: '#f59e0b' } },
@@ -4919,11 +4925,11 @@
         if (c) {
           const dates = Object.keys(s.certDates).sort();
           c.setOption({
-            ..._echartTheme,
-            tooltip: { ..._echartTheme.tooltip, trigger: 'axis' },
+            ..._et(),
+            tooltip: { ..._et().tooltip, trigger: 'axis' },
             grid: { top: 10, right: 20, bottom: 40, left: 45 },
-            xAxis: { ..._echartTheme.categoryAxis, type: 'category', data: dates, axisLabel: { rotate: 30, color: '#64748b', fontSize: 10 } },
-            yAxis: { ..._echartTheme.valueAxis, type: 'value', minInterval: 1 },
+            xAxis: { ..._et().categoryAxis, type: 'category', data: dates, axisLabel: { rotate: 30, color: '#64748b', fontSize: 10 } },
+            yAxis: { ..._et().valueAxis, type: 'value', minInterval: 1 },
             series: [{ type: 'bar', data: dates.map(d => s.certDates[d]), itemStyle: { color: '#06b6d4' }, barMaxWidth: 40 }],
           });
         }
@@ -4943,8 +4949,8 @@
         if (c) {
           const data = Object.entries(s.rootFileCounts).map(([name, value]) => ({ name, value }));
           c.setOption({
-            ..._echartTheme,
-            tooltip: { ..._echartTheme.tooltip, formatter: p => `<b>${p.name}</b> - click to filter` },
+            ..._et(),
+            tooltip: { ..._et().tooltip, formatter: p => `<b>${p.name}</b> - click to filter` },
             series: [{ type: 'treemap', data, label: { show: true, color: '#e2e8f0', fontSize: 10 },
               itemStyle: { borderColor: '#0f1423', borderWidth: 2 },
               levels: [{ itemStyle: { borderColor: '#253355', borderWidth: 3, gapWidth: 3 } }] }],
@@ -4959,8 +4965,8 @@
         if (c) {
           const data = Object.entries(s.crawledFileCounts).map(([name, value]) => ({ name, value }));
           c.setOption({
-            ..._echartTheme,
-            tooltip: { ..._echartTheme.tooltip, formatter: p => `<b>${p.name}</b> - click to filter` },
+            ..._et(),
+            tooltip: { ..._et().tooltip, formatter: p => `<b>${p.name}</b> - click to filter` },
             series: [{ type: 'treemap', data, label: { show: true, color: '#e2e8f0', fontSize: 10 },
               itemStyle: { borderColor: '#0f1423', borderWidth: 2 },
               levels: [{ itemStyle: { borderColor: '#253355', borderWidth: 3, gapWidth: 3 } }] }],
@@ -4975,8 +4981,8 @@
         if (c) {
           const data = Object.entries(s.serverCounts).map(([name, value]) => ({ name, value }));
           c.setOption({
-            ..._echartTheme,
-            tooltip: { ..._echartTheme.tooltip, formatter: p => `<b>${p.name}</b> - click to filter` },
+            ..._et(),
+            tooltip: { ..._et().tooltip, formatter: p => `<b>${p.name}</b> - click to filter` },
             series: [{ type: 'treemap', data, label: { show: true, color: '#e2e8f0', fontSize: 10 },
               itemStyle: { borderColor: '#0f1423', borderWidth: 2 },
               levels: [{ itemStyle: { borderColor: '#253355', borderWidth: 3, gapWidth: 3 } }] }],
@@ -4994,12 +5000,12 @@
           const cats  = pairs.map(([port]) => `${port}${s.higPortService[port] ? ' ' + s.higPortService[port] : ''}`);
           const vals  = pairs.map(([, v]) => v);
           c.setOption({
-            ..._echartTheme,
-            tooltip: { ..._echartTheme.tooltip, trigger: 'axis',
+            ..._et(),
+            tooltip: { ..._et().tooltip, trigger: 'axis',
               formatter: p => { const i = p[0]?.dataIndex; const pt = ports[i]; return `Port ${pt}${s.higPortService[pt] ? ' (' + s.higPortService[pt] + ')' : ''}<br/>Hosts: ${p[0]?.value}<br/><small>click to filter</small>`; } },
             grid: { top: 10, right: 20, bottom: 55, left: 45 },
-            xAxis: { ..._echartTheme.categoryAxis, type: 'category', data: cats, axisLabel: { rotate: 40, color: '#64748b', fontSize: 10 } },
-            yAxis: { ..._echartTheme.valueAxis, type: 'value', minInterval: 1 },
+            xAxis: { ..._et().categoryAxis, type: 'category', data: cats, axisLabel: { rotate: 40, color: '#64748b', fontSize: 10 } },
+            yAxis: { ..._et().valueAxis, type: 'value', minInterval: 1 },
             series: [{ type: 'bar', data: vals, itemStyle: { color: '#f472b6' }, barMaxWidth: 36 }],
           });
           c.on('click', p => { const port = ports[p.dataIndex]; if (port != null) _dashQuery(`hig.ports.port == ${port}`); });
@@ -5021,12 +5027,12 @@
         const cats  = pairs.map(([k]) => k.slice(0, 10) + '…');
         const vals  = pairs.map(([, v]) => v);
         c.setOption({
-          ..._echartTheme,
-          tooltip: { ..._echartTheme.tooltip, trigger: 'axis',
+          ..._et(),
+          tooltip: { ..._et().tooltip, trigger: 'axis',
             formatter: p => (pairs[p[0]?.dataIndex]?.[0] || '') + '<br/>Count: ' + p[0]?.value + '<br/><small>click to filter</small>' },
           grid: { top: 10, right: 10, bottom: 55, left: 40 },
-          xAxis: { ..._echartTheme.categoryAxis, type: 'category', data: cats, axisLabel: { rotate: 35, color: '#64748b', fontSize: 9, interval: 0 } },
-          yAxis: { ..._echartTheme.valueAxis, type: 'value', minInterval: 1 },
+          xAxis: { ..._et().categoryAxis, type: 'category', data: cats, axisLabel: { rotate: 35, color: '#64748b', fontSize: 9, interval: 0 } },
+          yAxis: { ..._et().valueAxis, type: 'value', minInterval: 1 },
           series: [{ type: 'bar', data: vals, itemStyle: { color }, barMaxWidth: 36 }],
         });
         c.on('click', params => {
@@ -5042,8 +5048,8 @@
           const data = Object.entries(s.ntHostCounts).map(([name, value]) => ({ name, value }));
           if (data.length) {
             c.setOption({
-              ..._echartTheme,
-              tooltip: { ..._echartTheme.tooltip, trigger: 'item',
+              ..._et(),
+              tooltip: { ..._et().tooltip, trigger: 'item',
                 formatter: p => `<b>${p.name}</b><br/>${p.value} call${p.value!==1?'s':''}<br/><small>click to filter</small>` },
               series: [{ type: 'treemap', data,
                 label: { show: true, color: '#e2e8f0', fontSize: 10, overflow: 'truncate' },
@@ -5070,8 +5076,8 @@
             const mapData = Object.entries(s.geoCounts).map(([name, value]) => ({ name, value }));
             const maxVal  = Math.max(1, ...mapData.map(d => d.value));
             c.setOption({
-              ..._echartTheme,
-              tooltip: { ..._echartTheme.tooltip, trigger: 'item',
+              ..._et(),
+              tooltip: { ..._et().tooltip, trigger: 'item',
                 formatter: p => p.name + (p.value ? ': ' + p.value + ' - click to filter' : '') },
               visualMap: {
                 min: 0, max: maxVal, left: 'left', bottom: '5%',
@@ -7152,7 +7158,7 @@
         div.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:640px;opacity:0;pointer-events:none;z-index:99999;overflow:hidden';
         document.body.appendChild(div);
 
-        const nodesArr = data.nodes.map(n => ({...n, ...(_GROUP_STYLES[n.group]||{shape:'dot',size:7}), title:undefined}));
+        const nodesArr = data.nodes.map(n => ({...n, ...(_groupStyle(n.group)||{shape:'dot',size:7}), title:undefined}));
         const edgesArr = data.edges.map(e => ({...e,
           color:{color:'#334155',opacity:.7}, font:{color:'#64748b',size:8},
           width:e.dashes?1:1.5, smooth:{type:'dynamic'},
@@ -8081,24 +8087,40 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       registrar:'#818cf8', email:'#94a3b8', cert:'var(--accent)', cert_issuer:'var(--accent)',
       san:'var(--accent)', file:'#4ade80', redirect:'#ec4899', social:'#06b6d4', ptr:'#71717a',
     };
+    // On a white page the pastel colours wash out: light mode uses deeper
+    // shades of the same hues and dark labels.
+    const _GRAPH_COLORS_LIGHT = {
+      domain:'#7e22ce', ip:'#1d4ed8', ns:'#52525b', mx:'#b45309', cname:'#334155',
+      txt:'#4338ca', asn:'#c2410c', cidr:'#92400e', country:'#047857', city:'#0369a1',
+      registrar:'#4f46e5', email:'#475569', file:'#15803d', redirect:'#be185d', social:'#0e7490', ptr:'#3f3f46',
+    };
+    function _graphIsLight() { return document.documentElement.getAttribute('data-theme') === 'light'; }
+    function _graphAccent() {
+      return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7c3aed';
+    }
+    function _graphColor(group) {
+      const dark = _GRAPH_COLORS[group] || '#94a3b8';
+      if (String(dark).startsWith('var(')) return _graphAccent();
+      return _graphIsLight() ? (_GRAPH_COLORS_LIGHT[group] || '#475569') : dark;
+    }
     function _caseGraphOption(g, interactive) {
       const groups = [...new Set(g.nodes.map(n => n.group))];
       const ci = Object.fromEntries(groups.map((n, i) => [n, i]));
-      const cats = groups.map(name => ({ name, itemStyle: { color: _GRAPH_COLORS[name] || '#94a3b8' } }));
+      const cats = groups.map(name => ({ name, itemStyle: { color: _graphColor(name) } }));
       const sz = grp => grp === 'domain' ? 42 : grp === 'ip' ? 30
         : (grp === 'asn' || grp === 'cidr' || grp === 'country' || grp === 'registrar') ? 22 : 15;
       const data = g.nodes.map(n => ({ id: n.id, name: n.label, category: ci[n.group], value: n.group, symbolSize: sz(n.group) }));
       const links = g.edges.map(e => ({ source: e.from, target: e.to }));
       return {
-        backgroundColor: '#0b0e14',
+        backgroundColor: _graphIsLight() ? '#ffffff' : '#0b0e14',
         tooltip: { confine: true, formatter: p => p.dataType === 'node' ? `${esc(p.data.name)} <span style="color:#94a3b8">(${esc(p.data.value)})</span>` : '' },
-        legend: [{ data: groups, type: 'scroll', textStyle: { color: '#cbd5e1', fontSize: 11 }, top: 6 }],
+        legend: [{ data: groups, type: 'scroll', textStyle: { color: _graphIsLight() ? '#1f2937' : '#cbd5e1', fontSize: 11 }, top: 6 }],
         series: [{
           type: 'graph', layout: 'force', roam: interactive, draggable: interactive,
           data, links, categories: cats,
           force: { repulsion: interactive ? 180 : 150, edgeLength: interactive ? 120 : 95, gravity: .08 },
-          label: { show: true, color: '#e5e7eb', fontSize: 10, position: 'right' },
-          lineStyle: { color: '#475569', opacity: .6, curveness: .05 },
+          label: { show: true, color: _graphIsLight() ? '#0f172a' : '#e5e7eb', fontSize: 10, position: 'right' },
+          lineStyle: { color: _graphIsLight() ? '#64748b' : '#475569', opacity: _graphIsLight() ? .8 : .6, curveness: .05 },
           emphasis: { focus: 'adjacency', lineStyle: { width: 2 } },
         }],
       };
@@ -8691,6 +8713,20 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       ptr:         {shape:'icon', icon:_icon('','#71717a',22), font:{color:'#d1d5db',size:9}},
     };
 
+    // Node style for the current mode: canvas colours cannot be CSS variables,
+    // so the accent is resolved here, and light mode gets deeper icons with
+    // dark labels.
+    function _groupStyle(group) {
+      const base = _GROUP_STYLES[group];
+      if (!base) return null;
+      const light = _graphIsLight();
+      return {
+        ...base,
+        icon: { ...base.icon, color: _graphColor(group) },
+        font: light ? { ...base.font, color: '#0f172a' } : base.font,
+      };
+    }
+
     function _renderGraph(data) {
       const loading = document.getElementById('graph-loading');
       loading.style.display = 'none';
@@ -8698,13 +8734,15 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
 
       const nodesArr = data.nodes.map(n => ({
         ...n,
-        ...(_GROUP_STYLES[n.group] || {}),
+        ...(_groupStyle(n.group) || {}),
         title: undefined, // tooltip handled by click panel
       }));
       const edgesArr = data.edges.map(e => ({
         ...e,
-        color: {color: e.dashes ? '#1e2d45' : '#253355', highlight:'#6366f1', opacity:.85},
-        font: {color:'#4a6080', size:9, align:'middle'},
+        color: _graphIsLight()
+          ? {color: e.dashes ? '#94a3b8' : '#475569', highlight:'#111827', opacity:.9}
+          : {color: e.dashes ? '#1e2d45' : '#253355', highlight:'#6366f1', opacity:.85},
+        font: {color: _graphIsLight() ? '#1f2937' : '#4a6080', size:9, align:'middle', strokeWidth: _graphIsLight() ? 3 : 0, strokeColor:'#ffffff'},
         width: e.dashes ? 1 : 1.8,
         smooth: {type:'dynamic'},
       }));

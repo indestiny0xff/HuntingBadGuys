@@ -1,10 +1,10 @@
-/* Launcher interface: plain white, same accent and wordmark as the web app. */
+/* Launcher interface: plain white with the black theme, like the web app's default. */
 :root {
   color-scheme: light;
   --bg: #ffffff; --surf: #ffffff; --surf2: #f4f5f8; --surf3: #e9ebf0;
   --border: #e3e6ec; --border2: #cfd4dd;
   --text: #0f1422; --muted: #6b7386; --dim: #4a5265;
-  --accent: #7c3aed; --accent2: #6d28d9; --accent-rgb: 124, 58, 237;
+  --accent: #111827; --accent2: #374151; --accent-rgb: 17, 24, 39;
   --green: #0f9d6c; --amber: #b7791f; --red: #d92d20; --cyan: #0891b2;
   --panel: rgba(255, 255, 255, .92);
   --font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -23,7 +23,7 @@ body {
 
 .top { display: flex; align-items: center; padding: .85rem 1.4rem; border-bottom: 1px solid var(--border); background: var(--surf) }
 .brand { font-weight: 800; letter-spacing: -.02em; font-size: 1rem }
-.brand span { color: var(--accent) }
+.brand span { color: var(--muted) }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 1rem }
 .version { font-family: var(--mono); font-size: .7rem; color: var(--muted) }
 .link { background: none; border: 0; padding: 0; color: var(--dim); font: inherit; font-size: .78rem; cursor: pointer; text-decoration: underline; text-underline-offset: 3px }
