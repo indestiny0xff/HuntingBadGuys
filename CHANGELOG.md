@@ -7,6 +7,34 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+### Added
+
+- Desktop app (`desktop/`, Electron) with installers for Windows (.exe), Linux
+  (.deb) and macOS (.dmg), attached to each release. At first start it offers
+  to run a server on the computer or to connect to an existing one.
+  - Server mode drives Docker: it detects a missing, stopped or inaccessible
+    Docker and says what to do, generates every secret, picks a free port,
+    downloads the published image and starts the stack. Three access levels:
+    this computer only, the local network, or the internet with a domain name
+    and automatic HTTPS. A dashboard starts, stops, updates and backs up the
+    server, shows its logs and removes it after a typed confirmation.
+  - Client mode saves servers by address and checks that one answers before
+    opening it.
+  - The platform opens in a window with no desktop access of its own, confined
+    to its server; other links open in the system browser.
+- The server image is published to GitHub Container Registry
+  (`ghcr.io/indestiny0xff/huntingbadguys`) by a release workflow that also
+  builds the installers.
+- `APP_IMAGE` and `BIND_ADDR` in `.env`: run a published image instead of a
+  local build, and choose the address the proxy listens on.
+
+### Changed
+
+- Sign-in page and the in-app sign-in: the form sits in a card on the left,
+  with the hook mark oversized and tilted in the background.
+
 ## [1.2.0] - 2026-12-14
 
 Upgrade notes: reports now follow their case instead of being readable by

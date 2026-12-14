@@ -1,0 +1,94 @@
+{
+  "name": "hunting-bad-guys-desktop",
+  "productName": "Hunting Bad Guys",
+  "version": "1.3.0",
+  "description": "Desktop app for Hunting Bad Guys: run a server on this computer or connect to one.",
+  "homepage": "https://github.com/indestiny0xff/HuntingBadGuys",
+  "license": "MIT",
+  "author": {
+    "name": "Hunting Bad Guys contributors",
+    "email": "noreply@users.noreply.github.com"
+  },
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "com.huntingbadguys.desktop",
+    "productName": "Hunting Bad Guys",
+    "artifactName": "HuntingBadGuys-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../docker-compose.yml",
+        "to": "server/docker-compose.yml"
+      },
+      {
+        "from": "../Caddyfile",
+        "to": "server/Caddyfile"
+      },
+      {
+        "from": "../.env.example",
+        "to": "server/.env.example"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Hunting Bad Guys"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Network",
+      "synopsis": "Threat intelligence platform: desktop app",
+      "maintainer": "Hunting Bad Guys contributors <noreply@users.noreply.github.com>"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "identity": null
+    },
+    "afterPack": "build/afterPack.js"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

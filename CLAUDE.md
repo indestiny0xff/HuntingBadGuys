@@ -56,6 +56,16 @@ per user with cases, reports, alerts, a public feed and a blog. Single
 - `static/assistant.js` + `static/assistant.css` (served by `/static/<name>`)
   hold the Assistant drawer, the Guide checklist and the tour; `index.html`
   only carries the `HBGAI.*` entry-point buttons.
+- `desktop/` Electron desktop app (plain JS, no framework). `src/main/` holds
+  the logic: `envfile.js` and `policy.js` are pure and unit-tested
+  (`npm test`), `docker.js` runs Docker with argument arrays only (never a
+  shell), `server.js` manages the bundled compose stack from the user-data
+  folder, `appwindow.js` is the locked-down window that shows a server.
+  `src/preload/preload.js` exposes a fixed list of requests; add a request
+  there and in `main.js` together. The installer bundles the repository's
+  `docker-compose.yml`, `Caddyfile` and `.env.example`, so keep them working
+  with only the variables `envfile.js` sets. `desktop/package.json` version
+  must equal `pyproject.toml` (CI checks it).
 - `app/config.py` all settings; every new option needs a line in `.env.example`.
 
 ## Conventions

@@ -1829,10 +1829,15 @@
     footer { letter-spacing: .04em }
 
     /* ── Auth overlay ── */
-    #auth-overlay { background: var(--bg); background-image: radial-gradient(ellipse 70% 45% at 50% -5%, rgba(var(--accent-rgb),.16) 0%, transparent 60%), radial-gradient(ellipse 50% 40% at 100% 100%, rgba(6,182,212,.07) 0%, transparent 60%) }
-    .auth-card { border-radius: 16px; padding: 2.1rem 2.3rem 1.8rem; width: 380px; box-shadow: var(--shadow-md), 0 0 0 1px rgba(var(--accent-rgb),.08); animation: fadeUp .35s cubic-bezier(.22,1,.36,1); position: relative; overflow: hidden }
-    .auth-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, var(--accent), #06b6d4 50%, #10b981) }
-    .auth-logo { font-size: 1.25rem; margin-bottom: 1.3rem; letter-spacing: .04em }
+    /* Sign-in: the form on the left, the hook mark oversized behind the rest. */
+    #auth-overlay { background: var(--bg); background-image: radial-gradient(ellipse 55% 70% at 78% 48%, rgba(var(--accent-rgb),.16), transparent 68%); flex-direction: row; align-items: center; justify-content: flex-start; overflow: hidden; padding: 2rem clamp(1.2rem, 7vw, 6.5rem) }
+    .hero-mark { position: absolute; z-index: 0; pointer-events: none; color: var(--accent); height: 128vh; top: -14vh; right: 2vw; opacity: .17; transform: rotate(-28deg); transform-origin: 50% 50%; filter: drop-shadow(0 0 70px rgba(var(--accent-rgb),.55)) }
+    /* Opaque on purpose: the mark belongs to the page, never to the card. */
+    .auth-card { position: relative; z-index: 1; width: 420px; max-width: 100%; max-height: calc(100vh - 4rem); overflow-y: auto; border: 1px solid var(--border2); border-radius: 18px; background: var(--surf); padding: 2.6rem 2.4rem 2rem; box-shadow: 0 30px 80px rgba(0,0,0,.55); animation: fadeUp .35s cubic-bezier(.22,1,.36,1) }
+    .auth-logo { font-size: 1.35rem; letter-spacing: -.01em; text-align: left; margin-bottom: 2rem }
+    .auth-title { font-size: 1.75rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; margin: 0 0 1.5rem }
+    .auth-foot { margin-top: 2.4rem; font-size: .63rem; color: var(--muted); font-weight: 600 }
+    #auth-overlay > #auth-theme-btn { z-index: 2 }
     .auth-tabs { padding: .2rem; gap: .2rem; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; margin-bottom: 1.2rem }
     .auth-tab { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: .42rem .3rem; font-size: .78rem }
     .auth-tab:hover:not(.active) { background: var(--surf2); color: var(--text) }
@@ -1904,7 +1909,10 @@
     }
     @media (max-width: 560px) {
       html { font-size: 13.5px }
-      .alert-box, .auth-card { padding: 1.2rem 1.1rem }
+      .alert-box { padding: 1.2rem 1.1rem }
+      #auth-overlay { padding: 1.2rem; justify-content: center }
+      .auth-card { padding: 2rem 1.3rem }
+      .hero-mark { opacity: .1; right: -30vw }
       .es-tips { display: none }
       .card-actions .btn-sm { padding: .24rem .42rem }
     }
@@ -1921,6 +1929,7 @@
     <button id="auth-theme-btn" onclick="toggleTheme()" title="Toggle light/dark mode" style="position:absolute;top:1rem;right:1rem;background:var(--surf2);border:1px solid var(--border);color:var(--dim);border-radius:5px;padding:.28rem .65rem;font-size:.75rem;cursor:pointer">&#9728;</button>
     <div class="auth-card">
       <div class="auth-logo">{{BRAND_A}}<span>{{BRAND_B}}</span></div>
+      <h2 class="auth-title">Sign in</h2>
       <div id="auth-sso" class="hidden">
         <a class="auth-btn auth-btn-sso" id="auth-sso-btn" href="/auth/sso/login?next=/app">Sign in with SSO</a>
         <div class="auth-divider" id="auth-sso-divider">or</div>
@@ -1988,8 +1997,9 @@
         <div id="auth-success-request" style="display:none;color:#22c55e;font-size:.78rem;text-align:center;margin-bottom:.4rem"></div>
         <button class="auth-btn" id="auth-btn-request" onclick="doRequestAccess()">Send request</button>
       </div>
+      <p class="auth-foot">&copy; {{YEAR}} {{APP_NAME}}</p>
     </div>
-    <p style="margin-top:1rem;font-size:.63rem;color:var(--muted);text-align:center;font-weight:600">&copy; {{YEAR}} {{APP_NAME}}</p>
+    <svg class="hero-mark" viewBox="4 2 24 28" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M16 6 C16 6 22 6 22 12 C22 17 18 19 16 19 C14 19 12 18 12 16 C12 14 13.5 13 15 13 C16.5 13 17 14 17 15 C17 16 16.2 16.5 15.5 16.5" stroke-width="2.2"/><path d="M15.5 16.5 C14.5 16.5 13.5 17.5 14 19 L15 26" stroke-width="2.2"/><path d="M15 26 C15 26 12 25 11 27" stroke-width="2"/></svg>
   </div>
 
   <div id="api-panel" class="hidden" role="dialog" aria-label="API keys">
@@ -3964,6 +3974,8 @@
       document.getElementById('auth-error-register').textContent = '';
       document.getElementById('auth-error-request').textContent = '';
       document.getElementById('auth-success-request').style.display = 'none';
+      const title = document.querySelector('.auth-title');
+      if (title) title.textContent = { login: 'Sign in', register: 'Create account', request: 'Request access' }[tab] || 'Sign in';
     }
 
     async function checkAuth() {

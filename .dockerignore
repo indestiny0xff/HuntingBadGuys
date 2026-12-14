@@ -25,3 +25,4 @@ Makefile
 .editorconfig
 docker-compose*.yml
 Caddyfile
+desktop/

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"/>
+  <title>Server unreachable</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+  <img class="mark" src="mark.svg" alt=""/>
+  <main>
+    <div class="wrap">
+      <h1>The server is not answering</h1>
+      <p class="lede">Could not reach <span class="mono selectable" id="url"></span>.</p>
+      <p>Check that the server is running and that this computer is on the same network. If the address changed, add the new one from the launcher.</p>
+      <p class="mono selectable" id="reason"></p>
+      <div class="actions"><a class="btn primary" id="retry">Try again</a></div>
+    </div>
+  </main>
+  <script src="unreachable.js"></script>
+</body>
+</html>

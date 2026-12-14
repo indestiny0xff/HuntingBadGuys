@@ -44,13 +44,14 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
 ## Contents
 
 - [Features](#features)
+- [Desktop app](#desktop-app)
 - [Quick start (Docker)](#quick-start-docker)
 - [Configuration](#configuration)
 - [Single sign-on](#single-sign-on)
@@ -80,6 +81,47 @@ with a small query language and organised into cases, reports and alerts.
 | AI assistant | Optional agents that investigate a case, triage a result, reverse a file, read the graph, draft the report and write detections, on Claude, OpenAI or a self-hosted model. Every answer is stored |
 | Feeds | Public result feed with pHash similarity search, authenticated team feed, optional nightly import of OpenPhish, URLhaus, ThreatFox, PhishStats, ransomware.live and more |
 | Access | Local accounts with invite codes, OpenID Connect single sign-on, admin console with logs, account management (create, rename, reset passwords, roles), changelog and system info |
+
+## Desktop app
+
+The easiest way to install: download the installer for your system from the
+[latest release](https://github.com/indestiny0xff/HuntingBadGuys/releases/latest).
+
+| System | File |
+|---|---|
+| Windows | `HuntingBadGuys-<version>-win-x64.exe` |
+| Linux (Debian, Ubuntu) | `HuntingBadGuys-<version>-linux-amd64.deb` |
+| macOS | `HuntingBadGuys-<version>-mac-arm64.dmg` (Apple Silicon) or `-mac-x64.dmg` (Intel) |
+
+At first start the app asks one question:
+
+- **Run a server on this computer.** The app checks that Docker is installed
+  and running, asks who may connect (only this computer, people on your
+  network, or the internet with your domain name), then downloads and starts
+  everything. It ends on a screen with the address to share, the administrator
+  password it generated and an invite code for teammates. Afterwards a
+  dashboard starts, stops, updates and backs up the server.
+- **Connect to a server.** Paste the address a teammate gave you. Nothing else
+  to install.
+
+Either way the platform opens in its own window and you sign in as usual.
+
+Good to know:
+
+- **Server mode needs Docker**: [Docker Desktop](https://docs.docker.com/desktop/)
+  on Windows and macOS, [Docker Engine](https://docs.docker.com/engine/install/)
+  on Linux. The first start downloads an image of about 4.7 GB.
+- **The installers are not code-signed.** Windows shows a SmartScreen notice:
+  choose "More info", then "Run anyway". On macOS, right-click the app and
+  choose Open the first time (or run `xattr -cr "/Applications/Hunting Bad Guys.app"`).
+- **Apple Silicon**: connecting to a server is native. Running a server works
+  through Docker's Intel emulation and is slower.
+- **"People on my network" uses plain HTTP** inside that network. For a server
+  reachable from the internet choose the domain option, which sets up HTTPS.
+- Closing the desktop app does not stop the server: teammates keep working.
+  Stop it from the dashboard or the tray icon.
+- The desktop app keeps the server's files in its own data folder and never
+  touches a server installed with Docker Compose by hand.
 
 ## Quick start (Docker)
 
@@ -678,6 +720,13 @@ Releases follow [Semantic Versioning](https://semver.org/). The version is
 declared once in `pyproject.toml`, exposed at `/health`, shown in the admin
 console and tagged as `vX.Y.Z` in git. Full history: [CHANGELOG.md](CHANGELOG.md),
 also available in the admin console.
+
+### 1.3.0
+
+- Desktop app with installers for Windows, Linux and macOS: run a server on
+  your computer in a few clicks, or connect to one.
+- Server image published to GitHub Container Registry.
+- New sign-in page.
 
 ### 1.2.0 (2026-12-14)
 

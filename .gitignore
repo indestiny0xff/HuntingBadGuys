@@ -43,3 +43,8 @@ Thumbs.db
 # ── Agent / tooling scratch ─────────────────────────────────────────────────
 memory/
 .claude/
+
+# ── Desktop app ─────────────────────────────────────────────────────────────
+desktop/node_modules/
+desktop/dist/
+!desktop/build/
