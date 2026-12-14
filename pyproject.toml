@@ -55,9 +55,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/indestiny0xff/HuntingBadGuys-PUBLIC"
-Changelog = "https://github.com/indestiny0xff/HuntingBadGuys-PUBLIC/blob/main/CHANGELOG.md"
-Issues = "https://github.com/indestiny0xff/HuntingBadGuys-PUBLIC/issues"
+Homepage = "https://github.com/indestiny0xff/HuntingBadGuys"
+Changelog = "https://github.com/indestiny0xff/HuntingBadGuys/blob/main/CHANGELOG.md"
+Issues = "https://github.com/indestiny0xff/HuntingBadGuys/issues"
 
 [build-system]
 requires = ["hatchling"]

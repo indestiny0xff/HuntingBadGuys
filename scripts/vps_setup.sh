@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepare a fresh Ubuntu 22.04 / 24.04 (or Debian 12) VPS for Hunting Bad Guys.
 #
-#   curl -fsSL https://raw.githubusercontent.com/indestiny0xff/HuntingBadGuys-PUBLIC/main/scripts/vps_setup.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/indestiny0xff/HuntingBadGuys/main/scripts/vps_setup.sh | sudo bash
 #   # or: sudo bash scripts/vps_setup.sh
 #
 # What it does (idempotent, safe to re-run):
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/huntingbadguys}"
-REPO_URL="${REPO_URL:-https://github.com/indestiny0xff/HuntingBadGuys-PUBLIC.git}"
+REPO_URL="${REPO_URL:-https://github.com/indestiny0xff/HuntingBadGuys.git}"
 SSH_PORT="${SSH_PORT:-22}"
 
 [[ $EUID -ne 0 ]] && { echo "Run as root: sudo bash $0"; exit 1; }

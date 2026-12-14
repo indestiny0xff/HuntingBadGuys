@@ -148,7 +148,7 @@ Requirements: Docker Engine 24+ with the Compose plugin, 4 GB RAM (8 GB recommen
 for binary analysis), outbound internet access.
 
 ```bash
-git clone https://github.com/indestiny0xff/HuntingBadGuys-PUBLIC.git
+git clone https://github.com/indestiny0xff/HuntingBadGuys.git
 cd HuntingBadGuys
 cp .env.example .env
 ```
@@ -265,7 +265,7 @@ A 4 vCPU / 8 GB VPS running Ubuntu 24.04 or Debian 12 is a good baseline. Point
 your domain's A record at the server, then as root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/indestiny0xff/HuntingBadGuys-PUBLIC/main/scripts/vps_setup.sh | bash
+curl -fsSL https://raw.githubusercontent.com/indestiny0xff/HuntingBadGuys/main/scripts/vps_setup.sh | bash
 cd /opt/huntingbadguys
 cp .env.example .env && nano .env     # SITE_ADDRESS=hunt.example.com, ACME_EMAIL, secrets
 docker compose up -d

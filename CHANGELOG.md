@@ -289,5 +289,5 @@ First public release.
   `saved` page, the demo page and mock backend, the unused FlareSolverr stub
   and host-specific deployment scripts.
 
-[Unreleased]: https://github.com/indestiny0xff/HuntingBadGuys-PUBLIC/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/indestiny0xff/HuntingBadGuys-PUBLIC/releases/tag/v1.0.0
+[Unreleased]: https://github.com/indestiny0xff/HuntingBadGuys/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/indestiny0xff/HuntingBadGuys/releases/tag/v1.0.0
