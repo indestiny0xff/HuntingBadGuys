@@ -85,6 +85,9 @@ class Settings(BaseSettings):
     screenshot_width: int = 1280
     screenshot_height: int = 800
     max_file_bytes: int = 1_048_576
+    # Largest executable or app package (PE, ELF, Mach-O, APK, IPA) downloaded
+    # for file analysis and disassembly, in megabytes.
+    max_binary_mb: int = 100
     max_targets_per_request: int = 50
     # Allow scanning private / loopback / link-local addresses (SSRF guard off).
     allow_private_targets: bool = False

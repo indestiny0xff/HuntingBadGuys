@@ -208,8 +208,17 @@ async def _prepare(run: dict, agent: agents_mod.Agent, scope: _Scope) -> None:
 
     step = {"tool": "disassemble", "detail": "radare2 disassembly and decompilation", "ok": True}
     run["steps"].append(step)
+    rid = str((scope.result or {}).get("_id"))
+    # The whole file when it is larger than its hex dump (top-level binaries only).
+    raw = (
+        await blobs.get_raw(rid, str(scope.entry.get("path", "")))
+        if binary is scope.entry
+        else None
+    )
     result = await disasm_svc.analyse(
-        binary["hex_dump"], {"apk": "elf", "ipa": "binary"}.get(str(file_type), str(file_type))
+        binary["hex_dump"],
+        {"apk": "elf", "ipa": "binary"}.get(str(file_type), str(file_type)),
+        **({"data": raw} if raw else {}),
     )
     binary["disasm"] = result
     step["ok"] = not result.get("error")

@@ -2575,12 +2575,15 @@
       await _executeQuery(q);
     }
 
-    async function _executeQuery(q) {
+    // everywhere: search all results the user can see, even with a case open
+    // (the "filter" buttons next to a hash hunt for look-alikes across cases).
+    async function _executeQuery(q, everywhere = false) {
       try {
+        const scoped = activeCaseId && !everywhere;
         const resp = await fetch('/query', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: q, ...(activeCaseId && { case_id: activeCaseId }) }),
+          body: JSON.stringify({ query: q, ...(scoped && { case_id: activeCaseId }) }),
         });
         if (resp.status === 401) { doLogout(); return; }
         if (!resp.ok) {
@@ -2589,8 +2592,10 @@
           return;
         }
         const data = await resp.json();
-        document.getElementById('qcount').textContent = `${data.length} match${data.length !== 1 ? 'es' : ''}`;
+        const count = `${data.length} match${data.length !== 1 ? 'es' : ''}`;
+        document.getElementById('qcount').textContent = count;
         showResults(data);
+        if (everywhere) showToast(count + (activeCaseId ? ' across all cases' : '') + ' for ' + q.slice(0, 60) + (q.length > 60 ? '...' : ''));
       } catch (err) {
         alert('Query failed: ' + err.message);
       }
@@ -3279,8 +3284,8 @@
         if (r.geo_ips?.length) appendSection(secs, 'Geo IP', geoIcon(), geoIpsSummary(r.geo_ips), renderGeoIps(r.geo_ips));
         if (r.whois) appendSection(secs, 'WHOIS', whoisIcon(), whoisSummary(r.whois), renderWHOIS(r.whois));
         appendSection(secs, 'HTTP Chain', chainIcon(), chainSummary(r.chain), renderChain(r.chain, r.headers_hash));
-        if (r.root_files?.length) appendSection(secs, 'Root Files', filesIcon(), filesSummary(r.root_files), renderFiles(r.root_files, r._id));
-        if (r.crawled_files?.length) appendSection(secs, 'Crawled Files', crawledIcon(), filesSummary(r.crawled_files), renderFiles(r.crawled_files, r._id));
+        if (r.root_files?.length) appendSection(secs, 'Root Files', filesIcon(), filesSummary(r.root_files), renderFiles(r.root_files, r._id, 'root_files'));
+        if (r.crawled_files?.length) appendSection(secs, 'Crawled Files', crawledIcon(), filesSummary(r.crawled_files), renderFiles(r.crawled_files, r._id, 'crawled_files'));
         appendScreenshotSection(secs, r);
         if (r.efi && Object.keys(r.efi).length) appendEFISection(secs, r);
         if (r.efa?.length) appendEFASection(secs, r);
@@ -3445,7 +3450,7 @@
       return prefix + hopsHtml;
     }
 
-    function renderFiles(files, resultId) {
+    function renderFiles(files, resultId, field = 'root_files') {
       if (!files?.length) return '<span class="empty">-</span>';
       const showActions = !!resultId;
       let h = `<table><tr><th>Path</th><th>Status</th><th>Type</th><th>Size</th><th>SHA1</th><th>MinHash</th>${showActions ? '<th></th>' : ''}</tr>`;
@@ -3464,8 +3469,8 @@
       <td><span class="badge ${statusClass(f.status_code)}">${f.status_code || 'ERR'}</span></td>
       <td class="mono" style="color:var(--muted)">${esc(f.content_type || '-')}</td>
       <td class="mono">${f.size != null ? fmtSize(f.size) : '-'}</td>
-      <td class="mono">${f.sha1 ? hashCell(f.sha1, 'root_files.sha1') : '-'}</td>
-      <td class="mono">${f.minhash ? hashCell(f.minhash, 'root_files.minhash') : '-'}</td>
+      <td class="mono">${f.sha1 ? hashCell(f.sha1, field + '.sha1') : '-'}</td>
+      <td class="mono">${f.minhash ? hashCell(f.minhash, field + '.minhash') : '-'}</td>
       ${actions}
     </tr>`;
       });
@@ -3797,7 +3802,7 @@
       const q = `${field} ${op} "${value}"`;
       document.getElementById('query-input').value = q;
       // Search full store - hash filters are used for similarity hunting across all results.
-      _executeQuery(q);
+      _executeQuery(q, true);
     }
 
     function hashCell(h, filterField) {
@@ -5879,7 +5884,7 @@
       if (allStr.length) h += `<details style="margin-top:.4rem"><summary style="font-size:.67rem;color:var(--muted);cursor:pointer">Strings (${allStr.length}) ▶</summary><pre style="font-size:.58rem;color:var(--dim);white-space:pre-wrap;max-height:220px;overflow:auto;background:var(--surf2);padding:.35rem;border-radius:4px;margin-top:.25rem;font-family:var(--mono)">${allStr.map(s=>esc(s)).join('\n')}</pre></details>`;
       if (e.hex_dump) {
         const hxId = 'hx-' + Math.random().toString(36).slice(2,9);
-        const hxLabel = fmtSize(e.hex_size||0);
+        const hxLabel = (e.hex_truncated ? 'first 2 MB of ' : '') + fmtSize(e.hex_size||0);
         h += `<details style="margin-top:.4rem">
           <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem" onclick="_hxInit('${hxId}')"><span style="font-size:.6rem;font-weight:700;color:#60a5fa;border:1px solid #60a5fa44;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">HVI</span>Hex View (${hxLabel}) ▶</summary>
           <div style="margin-top:.3rem">

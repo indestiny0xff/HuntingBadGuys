@@ -17,13 +17,23 @@ So an analysed file is stored twice, on purpose:
 
 Without a database (development, tests) full entries live in a dict here, so
 behaviour is identical and only the memory saving is absent.
+
+A binary larger than its hex dump preview is also kept whole, as a file under
+``<data_dir>/binaries`` (``put_raw`` / ``get_raw``), so it can be disassembled.
 """
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import hashlib
+import logging
+import shutil
 from collections import OrderedDict
+from pathlib import Path
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 # Keys dropped (at any depth) to make a lean entry.
 HEAVY = frozenset(
@@ -41,6 +51,7 @@ HEAVY = frozenset(
 _CACHE_SIZE = 24  # full entries kept in memory (each can be several MB)
 
 _mem: dict[str, dict[str, dict[str, Any]]] = {}  # no-database store: rid -> path -> entry
+_mem_raw: dict[str, dict[str, bytes]] = {}  # no-database store of whole binaries
 _cache: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
 
 
@@ -111,10 +122,67 @@ def _remember(rid: str, path: str, entry: dict[str, Any]) -> None:
         _cache.popitem(last=False)
 
 
+def _name(value: str) -> str:
+    """File-system safe name for a result id or a file path."""
+    return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:40]
+
+
+def _raw_dir(rid: str) -> Path:
+    from .config import settings
+
+    return Path(settings.data_dir) / "binaries" / _name(rid)
+
+
+async def put_raw(rid: str, path: str, data: bytes) -> bool:
+    """Keep the whole binary of one analysed file. False when it could not be
+    written (the hex dump preview is then all the disassembler gets)."""
+    if not _persistent():
+        _mem_raw.setdefault(rid, {})[path] = data
+        return True
+
+    def write() -> None:
+        folder = _raw_dir(rid)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / _name(path)).write_bytes(data)
+
+    try:
+        await asyncio.to_thread(write)
+        return True
+    except OSError as exc:
+        log.warning("Could not store binary for %s: %s", rid, exc)
+        return False
+
+
+async def get_raw(rid: str, path: str) -> bytes | None:
+    """The whole binary of one analysed file, or None when only the hex dump exists."""
+    if not _persistent():
+        return _mem_raw.get(rid, {}).get(path)
+    target = _raw_dir(rid) / _name(path)
+    try:
+        return await asyncio.to_thread(target.read_bytes)
+    except OSError:
+        return None
+
+
+def _delete_raw(rid: str, path: str | None) -> None:
+    if path is None:
+        _mem_raw.pop(rid, None)
+        shutil.rmtree(_raw_dir(rid), ignore_errors=True)
+    else:
+        _mem_raw.get(rid, {}).pop(path, None)
+        (_raw_dir(rid) / _name(path)).unlink(missing_ok=True)
+
+
 async def put(rid: str, entry: dict[str, Any]) -> dict[str, Any]:
     """Store the full entry of one analysed file. Returns its lean form, which
-    is what belongs in the result."""
+    is what belongs in the result. A whole binary handed over under ``_raw`` is
+    stored apart and never becomes part of the entry."""
     path = str(entry.get("path", ""))
+    raw = entry.pop("_raw", None)
+    if isinstance(raw, bytes | bytearray):
+        entry["raw_stored"] = await put_raw(rid, path, bytes(raw))
+    elif not entry.get("raw_stored"):
+        _delete_raw(rid, path)  # a fresh analysis without one: drop any older copy
     full = {k: v for k, v in entry.items() if k != "_lean"}
     if _persistent():
         await _db().save_blob(rid, path, full)
@@ -149,6 +217,10 @@ async def delete(rid: str, path: str | None = None) -> None:
     """Forget one file of a result, or all of them."""
     for key in [k for k in _cache if k[0] == rid and (path is None or k[1] == path)]:
         _cache.pop(key, None)
+    try:
+        await asyncio.to_thread(_delete_raw, rid, path)
+    except OSError as exc:
+        log.warning("Could not remove stored binary for %s: %s", rid, exc)
     if _persistent():
         await _db().delete_blobs(rid, path)
     elif path is None:
@@ -199,4 +271,5 @@ async def split(result: dict[str, Any]) -> bool:
 def reset_memory() -> None:
     """Test helper: drop everything held in process."""
     _mem.clear()
+    _mem_raw.clear()
     _cache.clear()

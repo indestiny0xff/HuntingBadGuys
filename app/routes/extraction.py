@@ -432,7 +432,9 @@ async def run_efa_disasm(
     hex_dump = entry.get("hex_dump", "")
     if not hex_dump:
         raise HTTPException(status_code=400, detail="No binary hex data available for disassembly")
-    result = await disasm_svc.analyse(hex_dump, entry.get("file_type", "binary"))
+    raw = await blobs.get_raw(result_id, path)  # the whole file, when larger than the dump
+    extra = {"data": raw} if raw else {}
+    result = await disasm_svc.analyse(hex_dump, entry.get("file_type", "binary"), **extra)
     entry["disasm"] = result
     await _store_entry(owner, r, result_id, entry)
     return JSONResponse(result)
@@ -452,7 +454,8 @@ async def run_efa_die(
     hex_dump = entry.get("hex_dump", "")
     if not hex_dump:
         raise HTTPException(status_code=400, detail="No binary data available")
-    result = await disasm_svc.analyse_die(hex_dump)
+    raw = await blobs.get_raw(result_id, path)
+    result = await disasm_svc.analyse_die(hex_dump, **({"data": raw} if raw else {}))
     entry["die"] = result
     await _store_entry(owner, r, result_id, entry)
     return JSONResponse(result)

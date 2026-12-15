@@ -5,6 +5,33 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). This file is also shown in the
 admin console under the Changelog tab.
 
+## [1.3.2] - 2026-12-15
+
+### Added
+
+- `HUNTER_MAX_BINARY_MB` (100 by default): the largest executable or app
+  package (PE, ELF, Mach-O, APK, IPA) downloaded for file analysis and
+  reversing. It shows in the desktop app's Advanced settings under "Scanning
+  and limits". Executables are now downloaded whole up to that size instead
+  of being cut at 1 MB, so radare2 and Detect-It-Easy work on the complete
+  file; the hex dump shows the first 2 MB and the whole binary is kept under
+  `<data_dir>/binaries` until its result is deleted. APK and IPA follow the
+  same setting (they had a fixed 50 MB limit).
+
+### Changed
+
+- The logo is white on black: favicon and desktop app icons (it was purple).
+- Downloads for file analysis are streamed and stop at the limit, so a huge
+  file is no longer read into memory before being cut.
+
+### Fixed
+
+- The "filter" button next to a hash in Crawled Files searched the root-file
+  fields and never matched. With a case open, the "filter" buttons in Root
+  Files and Crawled Files only searched that case, so they showed the same
+  result again; they now search every result you can see, as intended, and
+  say how many matched.
+
 ## [1.3.1] - 2026-12-14
 
 ### Added

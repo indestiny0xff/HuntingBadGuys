@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import itertools
 import logging
 import math
 import os
@@ -18,12 +19,61 @@ from ..security import ssrf_request_hook
 
 log = logging.getLogger(__name__)
 
-_MAX_FILE_BYTES = 100 * 1024 * 1024
 _FETCH_CAP = min(settings.max_file_bytes, 2 * 1024 * 1024)  # 2 MB cap (scripts, configs…)
-# APK/IPA are ZIP archives — Python's zipfile needs the central directory which sits at the
-# END of the file.  Truncating the download makes the file unreadable.  Use a generous fixed
-# cap (50 MB) that is NOT tied to settings.max_file_bytes (the crawler cap for small files).
-_APK_IPA_FETCH_CAP = 50 * 1024 * 1024  # 50 MB fixed — independent of global crawler cap
+# Executables and app packages (PE, ELF, Mach-O, APK, IPA) are downloaded whole, up
+# to HUNTER_MAX_BINARY_MB: a truncated binary cannot be disassembled properly, and
+# APK/IPA are ZIP archives whose central directory sits at the END of the file.
+# This cap is NOT tied to settings.max_file_bytes (the crawler cap for small files).
+# Only the start of a file is rendered as a hex dump; a binary larger than that is
+# handed back whole under "_raw" for the caller to store (see blobs.put_raw).
+_HEX_PREVIEW_BYTES = 2 * 1024 * 1024
+_EXEC_MAGIC = (
+    b"MZ",
+    b"\x7fELF",
+    b"\xfe\xed\xfa\xce",
+    b"\xfe\xed\xfa\xcf",
+    b"\xce\xfa\xed\xfe",
+    b"\xcf\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe",
+)
+
+
+def binary_cap() -> int:
+    """Largest executable accepted for analysis, in bytes (HUNTER_MAX_BINARY_MB)."""
+    return max(1, int(settings.max_binary_mb)) * 1024 * 1024
+
+
+def _is_executable(head: bytes) -> bool:
+    return any(head.startswith(m) for m in _EXEC_MAGIC)
+
+
+async def _download(client: httpx.AsyncClient, url: str, ext: str) -> tuple[int, bytes, str, bool]:
+    """Fetch `url` without ever holding more than the cap for its kind of file.
+
+    Returns (status, data, content type, truncated). The cap is the binary one
+    for executables and app packages, recognised by extension or by their first
+    bytes, and the small-file one for everything else.
+    """
+    big = binary_cap()
+    known = ext in _EXEC_EXT or ext in _ELF_EXT or ext in _APK_EXT or ext in _IPA_EXT
+    cap: int | None = big if known else None
+    buf = bytearray()
+    truncated = False
+    async with client.stream("GET", url) as resp:
+        ct = resp.headers.get("content-type", "")
+        if resp.status_code != 200:
+            return resp.status_code, b"", ct, False
+        async for chunk in resp.aiter_bytes():
+            buf += chunk
+            if cap is None and len(buf) >= 4:
+                cap = big if _is_executable(bytes(buf[:4])) else _FETCH_CAP
+            if cap is not None and len(buf) > cap:
+                truncated = True
+                break
+    limit = cap if cap is not None else _FETCH_CAP
+    return 200, bytes(buf[:limit]), ct, truncated
+
+
 _PREVIEW_BYTES = 5 * 1024 * 1024
 _STRINGS_MIN_LEN = 4
 _STRINGS_MAX = 500
@@ -180,7 +230,8 @@ def _entropy_label(e: float) -> str:
 
 def _strings_ascii(data: bytes) -> list[str]:
     pat = re.compile(rb"[ -~]{" + str(_STRINGS_MIN_LEN).encode() + rb",}")
-    return [m.group(0).decode("ascii", errors="replace") for m in pat.finditer(data)][:_STRINGS_MAX]
+    found = itertools.islice(pat.finditer(data), _STRINGS_MAX)
+    return [m.group(0).decode("ascii", errors="replace") for m in found]
 
 
 def _strings_utf16(data: bytes) -> list[str]:
@@ -194,6 +245,8 @@ def _strings_utf16(data: bytes) -> list[str]:
             else:
                 if len(current) >= _STRINGS_MIN_LEN:
                     results.append("".join(current))
+                    if len(results) >= _STRINGS_MAX:
+                        return results
                 current = []
         if len(current) >= _STRINGS_MIN_LEN:
             results.append("".join(current))
@@ -432,6 +485,9 @@ _HEX_GROUP_SIZE = 8
 
 
 def _build_hex_dump(data: bytes) -> dict:
+    """Hex dump of the start of `data`; `hex_size` is the size of the whole file."""
+    total = len(data)
+    data = data[:_HEX_PREVIEW_BYTES]
     rows: list[str] = []
     for i in range(0, len(data), _HEX_BYTES_PER_LINE):
         row = data[i : i + _HEX_BYTES_PER_LINE]
@@ -442,10 +498,10 @@ def _build_hex_dump(data: bytes) -> dict:
         hex_str = "  ".join(f"{g:<23}" for g in groups)
         asc = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in row)
         rows.append(f"{i:08X}  {hex_str}  |{asc}|")
-    return {
-        "hex_dump": "\n".join(rows),
-        "hex_size": len(data),
-    }
+    out: dict[str, Any] = {"hex_dump": "\n".join(rows), "hex_size": total}
+    if total > len(data):
+        out["hex_truncated"] = True
+    return out
 
 
 # ── Main analyser ─────────────────────────────────────────────────────────────
@@ -462,17 +518,17 @@ async def analyse(
 
     Pass proxy='socks5://127.0.0.1:9050' for .onion targets.
     """
-    if size is not None and size > _MAX_FILE_BYTES:
+    limit = binary_cap()
+    if size is not None and size > limit:
         return {
             "file_type": "skipped",
-            "error": f"File too large ({size // 1024 // 1024} MB > 100 MB limit)",
+            "error": (
+                f"File too large ({size // 1024 // 1024} MB > {limit // 1024 // 1024} MB limit, "
+                "HUNTER_MAX_BINARY_MB)"
+            ),
         }
 
     ext = _ext(path)
-
-    # APK and IPA use a higher fetch cap (up to 50 MB)
-    is_mobile = ext in _APK_EXT or ext in _IPA_EXT
-    fetch_cap = _APK_IPA_FETCH_CAP if is_mobile else _FETCH_CAP
 
     client_kwargs: dict = dict(verify=False, follow_redirects=True, timeout=settings.timeout)
     if proxy:
@@ -482,11 +538,10 @@ async def analyse(
 
     try:
         async with httpx.AsyncClient(**client_kwargs) as client:
-            resp = await client.get(url)
-            if resp.status_code != 200:
-                return {"file_type": "fetch_error", "error": f"HTTP {resp.status_code}"}
-            data = resp.content[:fetch_cap]
-            ct = content_type or resp.headers.get("content-type", "")
+            status, data, resp_ct, cut = await _download(client, url, ext)
+            if status != 200:
+                return {"file_type": "fetch_error", "error": f"HTTP {status}"}
+            ct = content_type or resp_ct
     except Exception as exc:
         return {"file_type": "fetch_error", "error": str(exc)}
 
@@ -502,6 +557,10 @@ async def analyse(
         "size_fetched": len(data),
         **_build_hex_dump(data),
     }
+    if cut:
+        base["fetch_truncated"] = True
+    # A binary too large for the hex dump is returned whole, for the disassembler.
+    raw: dict[str, Any] = {"_raw": data} if len(data) > _HEX_PREVIEW_BYTES else {}
 
     # ── APK — Android Package ─────────────────────────────────────────────────
     if ext in _APK_EXT or _looks_apk(data):
@@ -554,6 +613,7 @@ async def analyse(
         return {
             **base,
             "file_type": "pe",
+            **raw,
             "pe": _parse_pe(data),
             "strings_ascii": ascii_s,
             "strings_utf16": utf16_s,
@@ -566,6 +626,7 @@ async def analyse(
         return {
             **base,
             "file_type": "elf",
+            **raw,
             "elf": _parse_elf(data),
             "strings_ascii": ascii_s,
             "artifacts": _analyse_strings(ascii_s),
@@ -597,6 +658,7 @@ async def analyse(
     return {
         **base,
         "file_type": "binary",
+        **raw,
         "strings_ascii": ascii_s,
         "strings_utf16": utf16_s,
         "artifacts": _analyse_strings(ascii_s + utf16_s),

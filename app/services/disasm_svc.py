@@ -261,22 +261,26 @@ def _run_die_sync(data: bytes) -> list[dict]:
             pass
 
 
-async def analyse_die(hex_dump: str) -> list[dict]:
-    """Run diec on binary data from hex_dump. Returns diec detects list."""
+async def analyse_die(hex_dump: str, data: bytes | None = None) -> list[dict]:
+    """Run diec on a binary: `data` when the whole file was kept, else the bytes
+    of its hex dump. Returns diec detects list."""
     if not shutil.which("diec"):
         return []
-    data = _hex_dump_to_bytes(hex_dump)
+    data = data or _hex_dump_to_bytes(hex_dump)
     if len(data) < 4:
         return []
     return await asyncio.to_thread(_run_die_sync, data)
 
 
-async def analyse(hex_dump: str, file_type: str = "binary") -> dict[str, Any]:
-    """Disassemble and decompile binary from its hex_dump string (EFA format)."""
+async def analyse(
+    hex_dump: str, file_type: str = "binary", data: bytes | None = None
+) -> dict[str, Any]:
+    """Disassemble and decompile a binary: `data` when the whole file was kept,
+    else the bytes of its hex_dump string (EFA format)."""
     if not r2_available():
         return {"error": "radare2 not found in PATH"}
 
-    data = _hex_dump_to_bytes(hex_dump)
+    data = data or _hex_dump_to_bytes(hex_dump)
     if len(data) < 16:
         return {"error": "Binary data too small to analyse"}
 

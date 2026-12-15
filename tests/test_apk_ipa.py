@@ -14,7 +14,7 @@ import io
 import plistlib
 import struct
 import zipfile
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -520,6 +520,28 @@ class TestIPASvc:
 # ── EFA service routing tests ─────────────────────────────────────────────────
 
 
+def _stream_client(data: bytes, content_type: str):
+    """An httpx.AsyncClient stand-in whose stream() serves `data`."""
+    from contextlib import asynccontextmanager
+
+    class _Resp:
+        status_code = 200
+        headers = {"content-type": content_type}
+
+        async def aiter_bytes(self):
+            yield data
+
+    @asynccontextmanager
+    async def _stream(method, url, **kw):
+        yield _Resp()
+
+    client = AsyncMock()
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=False)
+    client.stream = _stream
+    return client
+
+
 class TestEFARouting:
     """Test that efa_svc.analyse() correctly routes APK/IPA files."""
 
@@ -529,17 +551,7 @@ class TestEFARouting:
 
         apk_data = _make_test_apk()
 
-        async def _mock_get(url, **kw):
-            resp = MagicMock()
-            resp.status_code = 200
-            resp.content = apk_data
-            resp.headers = {"content-type": "application/octet-stream"}
-            return resp
-
-        mock_client = AsyncMock()
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.get = _mock_get
+        mock_client = _stream_client(apk_data, "application/octet-stream")
 
         with patch("shutil.which", return_value=None):
             with patch("httpx.AsyncClient", return_value=mock_client):
@@ -559,17 +571,7 @@ class TestEFARouting:
 
         ipa_data = _make_test_ipa()
 
-        async def _mock_get(url, **kw):
-            resp = MagicMock()
-            resp.status_code = 200
-            resp.content = ipa_data
-            resp.headers = {"content-type": "application/octet-stream"}
-            return resp
-
-        mock_client = AsyncMock()
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.get = _mock_get
+        mock_client = _stream_client(ipa_data, "application/octet-stream")
 
         with patch("httpx.AsyncClient", return_value=mock_client):
             result = await efa_svc.analyse(
@@ -592,17 +594,7 @@ class TestEFARouting:
             zf.writestr("readme.txt", b"hello")
         zip_data = buf.getvalue()
 
-        async def _mock_get(url, **kw):
-            resp = MagicMock()
-            resp.status_code = 200
-            resp.content = zip_data
-            resp.headers = {"content-type": "application/zip"}
-            return resp
-
-        mock_client = AsyncMock()
-        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.get = _mock_get
+        mock_client = _stream_client(zip_data, "application/zip")
 
         with patch("httpx.AsyncClient", return_value=mock_client):
             result = await efa_svc.analyse(
