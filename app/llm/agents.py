@@ -15,6 +15,8 @@ Front matter keys:
 - ``tools``        comma-separated tool names, ``all`` or ``none``
 - ``prepare``      optional deterministic step run before the model
                    (``disassemble``: run radare2 on the file when missing)
+- ``max_steps``    optional number of tool rounds, when the agent needs more
+                   than ``HUNTER_LLM_MAX_STEPS`` (never lowers it)
 - ``order``        sort position in the app
 """
 
@@ -48,6 +50,7 @@ class Agent:
     scopes: tuple[str, ...]
     tools: tuple[str, ...]
     prepare: str = ""
+    max_steps: int = 0  # tool rounds for this agent, when above the instance setting
     order: int = 100
     builtin: bool = True
     extra: dict[str, str] = field(default_factory=dict)
@@ -108,6 +111,7 @@ def parse(text: str, builtin: bool = True) -> Agent:
         scopes=scopes,
         tools=tools,
         prepare=meta.get("prepare", ""),
+        max_steps=int(meta["max_steps"]) if str(meta.get("max_steps", "")).isdigit() else 0,
         order=order,
         builtin=builtin,
     )

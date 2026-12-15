@@ -91,7 +91,8 @@ def _disasm_summary(disasm: dict | None) -> dict | None:
         "arch": disasm.get("arch"),
         "bits": disasm.get("bits"),
         "entry": disasm.get("entry"),
-        "function_count": len(fns),
+        "unpacked": disasm.get("unpacked"),
+        "function_count": disasm.get("function_total") or len(fns),
         "decompiled_count": sum(1 for f in fns if f.get("pseudo")),
     }
 
@@ -134,13 +135,35 @@ def file_brief(entry: dict) -> dict:
     return compact(out, 400, 40)
 
 
-def _pick_functions(fns: list[dict], budget: int) -> list[dict]:
-    """Decompiled functions worth reading first: entry points, then the largest."""
+def function_line(f: dict, decompiled: bool, refs: bool = True) -> str:
+    """One function of the index: address, name, size, and when known what it
+    calls and which strings it uses."""
+    line = (
+        f"{f.get('addr')} {f.get('name')} ({f.get('size')}b{', decompiled' if decompiled else ''})"
+    )
+    if f.get("decoder"):
+        line += f" [called from {f.get('callers')} places, looping: possible decoder]"
+    if refs and f.get("calls"):
+        line += " calls: " + ", ".join(str(c) for c in f["calls"][:8])
+    if refs and f.get("strings"):
+        line += " strings: " + " | ".join(repr(str(s)[:60]) for s in f["strings"][:4])
+    return line
+
+
+def function_index(disasm: dict) -> list[dict]:
+    """Every known function of a disassembly, most relevant first. Older stored
+    disassemblies have no index: their analysed functions stand in for it."""
+    return disasm.get("index") or disasm.get("functions") or []
+
+
+def _pick_functions(fns: list[dict], budget: int, ranked: bool = False) -> list[dict]:
+    """Decompiled functions worth reading first: entry points, then the most
+    relevant (the stored order, when the disassembler ranked them) or the largest."""
     with_code = [f for f in fns if f.get("pseudo")]
     entry = [f for f in with_code if any(n in (f.get("name") or "").lower() for n in _ENTRY_NAMES)]
-    rest = sorted(
-        (f for f in with_code if f not in entry), key=lambda f: f.get("size") or 0, reverse=True
-    )
+    rest = [f for f in with_code if f not in entry]
+    if not ranked:
+        rest.sort(key=lambda f: f.get("size") or 0, reverse=True)
     picked, used = [], 0
     for f in entry + rest:
         code = clip_text(f["pseudo"], 6000)
@@ -172,14 +195,30 @@ def file_digest(entry: dict, sub_path: str | None, budget: int) -> dict:
     disasm = (binary or {}).get("disasm") if binary else None
     if disasm and not disasm.get("error"):
         fns = disasm.get("functions") or []
+        index = function_index(disasm)
+        done = {f.get("addr") for f in fns if f.get("pseudo")}
         out["disassembly"] = _disasm_summary(disasm)
+        # Most relevant first; the first ones carry their calls and strings.
         out["function_index"] = [
-            f"{f.get('addr')} {f.get('name')} ({f.get('size')}b{', decompiled' if f.get('pseudo') else ''})"
-            for f in fns[:400]
+            function_line(f, f.get("addr") in done, refs=i < 120) for i, f in enumerate(index[:400])
         ]
-        if len(fns) > 400:
-            out["function_index"].append(f"... [+{len(fns) - 400} more, use list_functions]")
-        out["decompiled_functions"] = _pick_functions(fns, max(8_000, budget // 3))
+        total = disasm.get("function_total") or len(index)
+        if total > 400:
+            out["function_index"].append(f"... [+{total - 400} more, use list_functions]")
+        out["decompiled_functions"] = _pick_functions(
+            fns, max(8_000, budget // 3), ranked="index" in disasm
+        )
+        from ..services import deobf_svc
+
+        hidden = {
+            "xor_loop_functions": deobf_svc.xor_loops(fns),
+            "possible_decoders": [
+                f"{f.get('addr')} {f.get('name')}" for f in index if f.get("decoder")
+            ][:20],
+            "stack_strings": deobf_svc.stack_strings(fns)[:40],
+        }
+        if any(hidden.values()):
+            out["obfuscation_hints"] = hidden
     jadx = (entry.get("apk") or {}).get("jadx") or {}
     if jadx.get("classes"):
         out["java_classes"] = compact([c.get("path") for c in jadx["classes"]], 200, 300)

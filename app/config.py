@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     # Largest executable or app package (PE, ELF, Mach-O, APK, IPA) downloaded
     # for file analysis and disassembly, in megabytes.
     max_binary_mb: int = 100
+    # Seconds radare2 may spend analysing one binary (disassembly view, reverser agent).
+    disasm_timeout: int = 180
     max_targets_per_request: int = 50
     # Allow scanning private / loopback / link-local addresses (SSRF guard off).
     allow_private_targets: bool = False

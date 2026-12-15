@@ -39,6 +39,7 @@ log = logging.getLogger(__name__)
 HEAVY = frozenset(
     {
         "hex_dump",
+        "hidden",
         "disasm",
         "strings_ascii",
         "strings_utf16",

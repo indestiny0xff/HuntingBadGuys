@@ -199,7 +199,11 @@ async def _prepare(run: dict, agent: agents_mod.Agent, scope: _Scope) -> None:
     if agent.prepare != "disassemble" or scope.entry is None:
         return
     binary = ctx.find_binary(scope.entry, scope.scope.sub_path)
-    if not binary or binary.get("disasm") or not binary.get("hex_dump"):
+    if not binary or not binary.get("hex_dump"):
+        return
+    # A disassembly made before functions were ranked and indexed is redone once.
+    old = binary.get("disasm")
+    if old and (old.get("error") or "index" in old):
         return
     file_type = scope.entry.get("file_type")
     if file_type not in ("pe", "elf", "binary", "apk", "ipa"):
@@ -220,6 +224,10 @@ async def _prepare(run: dict, agent: agents_mod.Agent, scope: _Scope) -> None:
         {"apk": "elf", "ipa": "binary"}.get(str(file_type), str(file_type)),
         **({"data": raw} if raw else {}),
     )
+    if old and result.get("error"):
+        step["ok"] = False
+        step["detail"] = f"radare2: {result['error']} (kept the earlier disassembly)"
+        return
     binary["disasm"] = result
     step["ok"] = not result.get("error")
     if result.get("error"):
@@ -274,7 +282,7 @@ async def _execute(run: dict, agent: agents_mod.Agent, scope: _Scope, cfg: Resol
         prompt = _request_text(agent, scope, run.get("question", ""), evidence)
         run["context_chars"] = len(prompt)
         messages: list[dict[str, Any]] = [client.user_message(prompt)]
-        max_steps = max(1, settings.llm_max_steps)
+        max_steps = max(1, settings.llm_max_steps, agent.max_steps)
 
         for step in range(max_steps + 1):
             reply = await client.turn(system, messages, tools)

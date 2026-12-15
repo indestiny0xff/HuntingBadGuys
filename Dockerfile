@@ -22,7 +22,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # ── System packages: Tor (onion targets), nmap + torsocks (host probes) ────────
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends tor torsocks nmap curl unzip ca-certificates && \
+    apt-get install -y --no-install-recommends tor torsocks nmap curl unzip ca-certificates upx-ucl && \
     rm -rf /var/lib/apt/lists/*
 
 # ── radare2 + r2ghidra (disassembly / decompilation) ─────────────────────────

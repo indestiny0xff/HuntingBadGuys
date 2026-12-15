@@ -5,6 +5,48 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). This file is also shown in the
 admin console under the Changelog tab.
 
+## [1.3.3] - 2026-12-15
+
+### Added
+
+- Reverse file agent, reworked to work like a senior reverse engineer:
+  - The disassembler ranks every function by relevance (entry points, calls to
+    network, process, crypto, persistence and anti-analysis APIs, use of
+    configuration-like strings, decoder-shaped routines) and decompiles the
+    best 40 with r2ghidra, instead of the first 30 radare2 listed.
+  - A function index of up to 4000 functions is kept, each with what it calls
+    and which strings it uses. `list_functions` can search it by API or string
+    (`references`), and `get_function` returns callers and callees and
+    decompiles any indexed function on request (up to 40 per run).
+  - Deobfuscation tools, all read-only and without executing anything:
+    `find_hidden_strings` (one-byte XOR strings with key and offset, Base64
+    data, stack strings, XOR-loop functions), `read_bytes` (by virtual address
+    or file offset) and `decode_bytes` (xor, add, sub, rol, ror, not, rc4,
+    base64, base32, hex, zlib, gzip, utf16, chained).
+  - UPX-packed binaries are restored with `upx -d` before disassembly, so the
+    agent and the disassembly view work on the real program. The image now
+    ships `upx`.
+  - Standard ciphers in `decode_bytes`: AES (ECB, CBC, CTR),
+    ChaCha20, Salsa20, TEA, XTEA, Base64 with a custom alphabet, and `expr`, a
+    per-byte formula to replay a custom arithmetic decoding loop.
+  - `find_hidden_strings` also recovers repeating XOR keys of up to 32 bytes
+    and reports the cryptographic algorithms present (AES tables, ChaCha20 or
+    Salsa20 constant, TEA delta, hash and CRC constants, custom Base64
+    alphabets) with the functions that use them.
+  - The profile now directs the agent to triage, find the main logic, recover
+    hidden configuration and name the functions it understood. It may use up
+    to 40 tool rounds (`max_steps` in an agent profile raises
+    `HUNTER_LLM_MAX_STEPS` for that agent).
+- `HUNTER_DISASM_TIMEOUT` (180 seconds by default): time radare2 may spend on
+  one binary.
+
+### Fixed
+
+- Disassembly view: instruction addresses showed as 0x00000000 with the
+  bundled radare2 version.
+- A decompilation pass that runs out of time keeps the functions it finished
+  instead of failing the whole disassembly.
+
 ## [1.3.2] - 2026-12-15
 
 ### Added

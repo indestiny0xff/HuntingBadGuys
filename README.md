@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.3.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.3-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -619,7 +619,9 @@ the evidence meets the registrar takedown criteria and list what is missing.
 `scopes` is any of `case`, `result`, `file`, `graph`, `report`, `node`;
 `tools` is `all`, `none` or a list of `list_results`, `get_result_section`,
 `query_results`, `get_file_analysis`, `list_functions`, `get_function`,
-`search_strings`, `get_java_class`. Files are picked up without a restart.
+`find_hidden_strings`, `read_bytes`, `decode_bytes`, `search_strings`,
+`get_java_class`. A profile may set `max_steps` when it needs more tool rounds
+than `HUNTER_LLM_MAX_STEPS`. Files are picked up without a restart.
 
 ### From the API
 

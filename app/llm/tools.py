@@ -16,6 +16,7 @@ from ..query.engine import validate as query_validate
 from . import context as ctx
 
 _MAX_OUT = 40_000
+_MAX_ON_DEMAND = 40  # functions one run may have decompiled on request
 
 _SECTIONS: dict[str, tuple[str, ...]] = {
     "dns": ("dns",),
@@ -83,21 +84,30 @@ _SPECS: dict[str, dict[str, Any]] = {
         ),
     },
     "list_functions": {
-        "description": "List disassembled functions of a binary (address, name, size), "
-        "optionally filtered by a substring of the name.",
+        "description": "List the functions of a binary, most relevant first, each with its "
+        "address, name, size, the functions and APIs it calls and the strings it uses. "
+        "Filter by a substring of the name, or find the code behind an API or a string with "
+        '`references` (for example references="connect" or references="http://").',
         "parameters": _schema(
             {
                 "result_id": _RID,
                 "path": _PATH,
                 "sub_path": _SUB,
                 "contains": {"type": "string", "description": "Case-insensitive name filter."},
+                "references": {
+                    "type": "string",
+                    "description": "Case-insensitive substring of a called function, an "
+                    "imported API or a string the function uses.",
+                },
             },
             ["result_id", "path"],
         ),
     },
     "get_function": {
         "description": "Decompiled pseudo-code and the first instructions of one function, by "
-        "name or address as shown in the function index.",
+        "name or address as shown in the function index, with what it calls, what calls it "
+        "and the strings it uses. Any function of the index can be asked for: one that was "
+        "not decompiled yet is decompiled on request.",
         "parameters": _schema(
             {
                 "result_id": _RID,
@@ -106,6 +116,88 @@ _SPECS: dict[str, dict[str, Any]] = {
                 "function": {"type": "string", "description": "Function name or 0x address."},
             },
             ["result_id", "path", "function"],
+        ),
+    },
+    "find_hidden_strings": {
+        "description": "Look for what the binary hides: strings under a one-byte XOR key "
+        "(with the key and file offset), repeating XOR keys of up to 32 bytes recovered from "
+        "expected plaintext, Base64 strings that decode to text or to a file, strings built "
+        "byte by byte on the stack, functions that XOR in a loop (decoding routines), and the "
+        "cryptographic algorithms present (AES, ChaCha20, TEA, RC4-style tables, hashes, custom "
+        "Base64 alphabets) with the functions that use them. Run it early on anything that "
+        "looks obfuscated. With `known_text` (text the decoded data must contain, such as a "
+        'domain you expect or "http://"), it only searches for the repeating XOR key that '
+        "produces it.",
+        "parameters": _schema(
+            {
+                "result_id": _RID,
+                "path": _PATH,
+                "sub_path": _SUB,
+                "known_text": {"type": "string", "description": "Expected plaintext, 5+ chars."},
+            },
+            ["result_id", "path"],
+        ),
+    },
+    "read_bytes": {
+        "description": "Raw bytes of the binary, as hex with the strings they contain: at a "
+        "virtual `address` (as used in the decompiled code, for example a data blob or a key "
+        "a function references) or at a file `offset`. Up to 4096 bytes.",
+        "parameters": _schema(
+            {
+                "result_id": _RID,
+                "path": _PATH,
+                "sub_path": _SUB,
+                "address": {"type": "string", "description": "Virtual address, 0x hex."},
+                "offset": {"type": "string", "description": "File offset, 0x hex or decimal."},
+                "length": {"type": "integer", "description": "Bytes to read (default 256)."},
+            },
+            ["result_id", "path"],
+        ),
+    },
+    "decode_bytes": {
+        "description": "Decode data the way the sample does, without running it: take bytes "
+        "of the binary (at `address` or `offset`, `length` bytes) or a literal `text`, apply "
+        "`steps` in order and return the result as strings, hex, entropy and detected file "
+        "type. Ops: xor, add, sub (repeating key given as key, key_hex or value), rol, ror "
+        "(value = bit count), not, reverse, rc4 (key or key_hex), aes (key_hex, mode ecb, cbc or ctr, iv_hex), chacha20 and salsa20 (key_hex, nonce_hex, value = initial "
+        "counter), tea and xtea (16-byte key_hex, value = rounds, mode be for big-endian), "
+        "base64 (optional custom 64-character alphabet), base32, hex, zlib, gzip, utf16, skip, "
+        "take (value = byte count), and expr for a custom arithmetic loop: a per-byte formula "
+        "over b (input byte), i (index), k (key byte at i), p (previous input byte), o "
+        "(previous output byte), n (length), with + - * // % ^ & | ~ << >> rol(x, n) "
+        'ror(x, n), for example {"op":"expr","expr":"(b - i) ^ k","key_hex":"13374242"}. '
+        'Example chain: [{"op":"base64"},{"op":"xor","key_hex":"5a"}]. Use it to recover '
+        "configuration, URLs and embedded payloads once you have read the decoding routine.",
+        "parameters": _schema(
+            {
+                "result_id": _RID,
+                "path": _PATH,
+                "sub_path": _SUB,
+                "address": {"type": "string", "description": "Virtual address, 0x hex."},
+                "offset": {"type": "string", "description": "File offset, 0x hex or decimal."},
+                "length": {"type": "integer", "description": "Bytes to take (default 256)."},
+                "text": {"type": "string", "description": "Literal input instead of file bytes."},
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "op": {"type": "string"},
+                            "key": {"type": "string"},
+                            "key_hex": {"type": "string"},
+                            "value": {"type": "integer"},
+                            "iv_hex": {"type": "string"},
+                            "nonce_hex": {"type": "string"},
+                            "mode": {"type": "string"},
+                            "alphabet": {"type": "string"},
+                            "expr": {"type": "string"},
+                        },
+                        "required": ["op"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            ["result_id", "path", "steps"],
         ),
     },
     "search_strings": {
@@ -137,6 +229,8 @@ class Toolbox:
     def __init__(self, results: list[dict], names: list[str]) -> None:
         self._results = {str(r.get("_id")): r for r in results if r.get("_id")}
         self._names = [n for n in names if n in _SPECS]
+        self._decompiled = 0  # functions decompiled on request during this run
+        self._unpacked: dict[tuple[str, str, str], bytes] = {}  # restored UPX files
 
     def specs(self) -> list[dict[str, Any]]:
         return [{"name": n, **_SPECS[n]} for n in self._names]
@@ -175,12 +269,40 @@ class Toolbox:
             raise ToolFailure(f"No analysed file at that path. Analysed files: {known}")
         return await blobs.full_entry(str(result.get("_id", "")), entry)
 
-    async def _functions(self, args: dict) -> list[dict]:
-        binary = ctx.find_binary(await self._entry(args), args.get("sub_path"))
+    async def _disasm(self, args: dict) -> tuple[dict, dict, dict]:
+        """(full entry, the binary inside it, its disassembly) for a tool call."""
+        entry = await self._entry(args)
+        binary = ctx.find_binary(entry, args.get("sub_path"))
         disasm = (binary or {}).get("disasm")
-        if not disasm or disasm.get("error"):
+        if not binary or not disasm or disasm.get("error"):
             raise ToolFailure("This file has no disassembly.")
-        return disasm.get("functions") or []
+        return entry, binary, disasm
+
+    async def _decompile(self, args: dict, entry: dict, binary: dict, disasm: dict, known: dict):
+        """Decompile one indexed function on request and keep it with the file's
+        analysis, as the disassembly view does, so it is computed once."""
+        if self._decompiled >= _MAX_ON_DEMAND:
+            raise ToolFailure(
+                f"{_MAX_ON_DEMAND} functions were already decompiled on request in this run. "
+                "Work from the ones you have."
+            )
+        from ..services import disasm_svc
+
+        rid = str(self._result(args).get("_id", ""))
+        data = await self._bytes(args, entry, binary)
+        self._decompiled += 1
+        fn = await disasm_svc.analyse_function(
+            "",
+            int(str(known.get("addr")), 16),
+            str(known.get("name") or ""),
+            int(known.get("size") or 0),
+            data=data,
+        )
+        if fn.get("error"):
+            raise ToolFailure(f"Could not decompile that function: {fn['error']}")
+        disasm.setdefault("functions", []).append(fn)
+        await blobs.put(rid, entry)
+        return fn
 
     # -- tools --------------------------------------------------------------------
 
@@ -225,32 +347,53 @@ class Toolbox:
 
     async def _list_functions(self, args: dict) -> Any:
         needle = str(args.get("contains") or "").lower()
-        functions = await self._functions(args)
-        fns = [f for f in functions if needle in (f.get("name") or "").lower()]
+        refs = str(args.get("references") or "").lower()
+        _, _, disasm = await self._disasm(args)
+        done = {f.get("addr") for f in disasm.get("functions") or [] if f.get("pseudo")}
+        fns = [f for f in ctx.function_index(disasm) if needle in (f.get("name") or "").lower()]
+        if refs:
+            fns = [
+                f
+                for f in fns
+                if any(refs in str(x).lower() for x in (f.get("calls") or []))
+                or any(refs in str(x).lower() for x in (f.get("strings") or []))
+            ]
         return {
             "count": len(fns),
             "functions": [
-                f"{f.get('addr')} {f.get('name')} ({f.get('size')}b"
-                f"{', decompiled' if f.get('pseudo') else ''})"
-                for f in fns[:800]
+                ctx.function_line(f, f.get("addr") in done, refs=i < 150)
+                for i, f in enumerate(fns[:800])
             ],
         }
 
     async def _get_function(self, args: dict) -> Any:
         wanted = str(args.get("function", "")).strip().lower()
-        functions = await self._functions(args)
-        fn = next(
-            (
-                f
-                for f in functions
-                if wanted in ((f.get("name") or "").lower(), (f.get("addr") or "").lower())
-            ),
-            None,
-        )
+        if wanted.startswith("0x"):
+            try:
+                wanted = f"0x{int(wanted, 16):08x}"
+            except ValueError:
+                pass
+        entry, binary, disasm = await self._disasm(args)
+
+        def find(fns: list[dict]) -> dict | None:
+            return next(
+                (
+                    f
+                    for f in fns
+                    if wanted in ((f.get("name") or "").lower(), (f.get("addr") or "").lower())
+                ),
+                None,
+            )
+
+        index = ctx.function_index(disasm)
+        known = find(index)
+        fn = find(disasm.get("functions") or [])
+        if not fn and known:
+            fn = await self._decompile(args, entry, binary, disasm, known)
         if not fn:
             raise ToolFailure("No such function. Use list_functions to find the exact name.")
         ops = fn.get("ops") or []
-        return {
+        out = {
             "name": fn.get("name"),
             "addr": fn.get("addr"),
             "size": fn.get("size"),
@@ -258,6 +401,109 @@ class Toolbox:
             "disassembly": [f"{o.get('addr')}  {o.get('op')}" for o in ops[:250]],
             "instruction_count": len(ops),
         }
+        if known and "calls" in known:
+            name = str(known.get("name") or "")
+            short = name.split(".", 1)[-1] if name.startswith("sym.") else name
+            out["calls"] = known.get("calls") or []
+            out["called_by"] = [
+                f"{f.get('addr')} {f.get('name')}"
+                for f in index
+                if f is not known and (name in (f.get("calls") or []) or short in f["calls"])
+            ][:40]
+            out["strings"] = known.get("strings") or []
+        return out
+
+    async def _bytes(self, args: dict, entry: dict, binary: dict) -> bytes:
+        """The binary a tool call names: the whole file when it was kept, else
+        what its hex dump holds. When the disassembly was made from the restored
+        form of a UPX-packed file, that restored form is what the tools read, so
+        addresses and offsets match the code the agent is looking at."""
+        import asyncio
+
+        from ..services import deobf_svc, disasm_svc
+
+        rid = str(self._result(args).get("_id", ""))
+        where = (rid, str(entry.get("path", "")), str(args.get("sub_path") or ""))
+        if where in self._unpacked:
+            return self._unpacked[where]
+        data = (await blobs.get_raw(rid, where[1]) if binary is entry else None) or b""
+        data = data or disasm_svc._hex_dump_to_bytes(binary.get("hex_dump") or "")
+        if not data:
+            raise ToolFailure("The bytes of this file were not kept.")
+        if (binary.get("disasm") or {}).get("unpacked"):
+            restored = await asyncio.to_thread(deobf_svc.unpack_upx, data, disasm_svc._TMP_DIR)
+            if restored:
+                self._unpacked[where] = data = restored
+        return data
+
+    async def _slice(self, args: dict, default: int = 256, most: int = 4096) -> bytes:
+        from ..services import disasm_svc
+
+        entry = await self._entry(args)
+        binary = ctx.find_binary(entry, args.get("sub_path")) or entry
+        data = await self._bytes(args, entry, binary)
+        try:
+            length = max(1, min(int(args.get("length") or default), most))
+            if args.get("address"):
+                out = await disasm_svc.read_bytes(data, int(str(args["address"]), 16), length)
+                if not out:
+                    raise ToolFailure("Nothing is mapped at that address.")
+                return out
+            start = int(str(args.get("offset") or "0"), 0)
+        except ValueError as exc:
+            raise ToolFailure("address and offset must be numbers such as 0x4010a0.") from exc
+        if not 0 <= start < len(data):
+            raise ToolFailure(f"offset is outside the file ({len(data)} bytes).")
+        return data[start : start + length]
+
+    async def _find_hidden_strings(self, args: dict) -> Any:
+        import asyncio
+
+        from ..services import deobf_svc
+
+        entry = await self._entry(args)
+        binary = ctx.find_binary(entry, args.get("sub_path")) or entry
+        if binary.get("hidden") and not args.get("known_text"):
+            return binary["hidden"]
+        data = await self._bytes(args, entry, binary)
+        strings = (
+            list(entry.get("strings_ascii") or [])
+            + list(entry.get("strings_utf16") or [])
+            + list(binary.get("strings") or [])
+        )
+        functions = (binary.get("disasm") or {}).get("functions") or []
+        if (binary.get("disasm") or {}).get("unpacked"):
+            strings = deobf_svc.plain_strings(data)  # the packed file's strings are noise
+        known = str(args.get("known_text") or "").encode("latin-1", errors="replace")
+        if known:
+            if len(known) < 5:
+                raise ToolFailure("known_text must be at least 5 characters.")
+            keys = await asyncio.to_thread(deobf_svc.find_xor_key, data, known)
+            return {"known_text": args["known_text"], "xor_keys": keys}
+        found = await asyncio.to_thread(deobf_svc.find_hidden, data, strings, functions)
+        binary["hidden"] = found  # kept with the file's analysis, computed once
+        await blobs.put(str(self._result(args).get("_id", "")), entry)
+        return found
+
+    async def _read_bytes(self, args: dict) -> Any:
+        from ..services import deobf_svc
+
+        return deobf_svc.describe(await self._slice(args))
+
+    async def _decode_bytes(self, args: dict) -> Any:
+        from ..services import deobf_svc
+
+        steps = args.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ToolFailure("steps must be a non-empty list of operations.")
+        if args.get("text") is not None:
+            data = str(args["text"]).encode("latin-1", errors="replace")
+        else:
+            data = await self._slice(args, most=262144)
+        try:
+            return deobf_svc.decode(data, steps)
+        except (ValueError, TypeError) as exc:
+            raise ToolFailure(str(exc)) from exc
 
     async def _search_strings(self, args: dict) -> Any:
         entry = await self._entry(args)
@@ -269,6 +515,10 @@ class Toolbox:
         )
         if entry.get("content"):
             strings += str(entry["content"]).splitlines()
+        if (binary.get("disasm") or {}).get("unpacked"):
+            from ..services import deobf_svc
+
+            strings += deobf_svc.plain_strings(await self._bytes(args, entry, binary))
         needle = str(args.get("contains", "")).lower()
         hits = [s for s in strings if needle in str(s).lower()]
         return {"match_count": len(hits), "matches": ctx.compact(hits, 400, 200)}

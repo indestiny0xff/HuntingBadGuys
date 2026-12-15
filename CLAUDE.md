@@ -48,6 +48,10 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   overrides); `context.py` builds bounded evidence digests and cross-result
   pivots; `tools.py` read-only tools scoped to the run's results; `runner.py`
   background runs stored in `state._user_llm_runs` and the `llm_runs` table.
+  The reverser works from `services/disasm_svc.py` (functions ranked by
+  relevance, an `index` with calls and strings, `analyse_function` for one
+  function on request) and `services/deobf_svc.py` (pure byte transforms:
+  never execute a sample to decode it).
   Routes are in `app/routes/llm.py` (also `/onboarding`). Agents never get
   write or network tools; evidence is untrusted and must stay marked as such.
 - `static/access.js` adapts the app to the caller's permissions (hidden
