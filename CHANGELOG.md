@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). This file is also shown in the
 admin console under the Changelog tab.
 
+## [1.3.4] - 2026-12-15
+
+### Changed
+
+- Host probe (IP scans) reworked for speed. Open ports are now found by a
+  built-in scanner that keeps hundreds of connections in flight, and nmap is
+  then run only on the ports that answered, to identify the services. Before,
+  nmap did both through `torsocks`, which made it try ports one at a time: a
+  firewalled host ran into the time limit (5 minutes, 25 for all ports) and
+  returned nothing.
+- The probe shows its progress while it runs (ports checked, open so far),
+  and its result says how many ports were checked, how long it took and what
+  limits it. When the time limit is reached the ports checked so far are
+  reported (the most common are tried first) instead of an empty result.
+
 ## [1.3.3] - 2026-12-15
 
 ### Added

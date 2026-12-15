@@ -186,6 +186,10 @@ class HIGInfo(BaseModel):
     via_tor: bool = False
     scanned_at: str | None = None
     error: str | None = None
+    scanned_ports: int | None = None  # ports checked, of total_ports
+    total_ports: int | None = None
+    duration_seconds: float | None = None
+    note: str | None = None  # what limits this result (time limit, Tor exit policy)
 
 
 class IPResult(BaseModel):

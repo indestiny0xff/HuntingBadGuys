@@ -3590,7 +3590,11 @@
 
     function renderHIG(r) {
       if (r._higPending) {
-        return '<div class="hig-pending"><span class="spinner"></span> Scanning host services&hellip; this can take a minute.</div>';
+        const pr = r._higProgress;
+        const where = pr && pr.total
+          ? ` Checked ${pr.done.toLocaleString()} of ${pr.total.toLocaleString()} ports, ${pr.open} open so far.`
+          : ' This can take a minute.';
+        return '<div class="hig-pending"><span class="spinner"></span> Scanning host services&hellip;' + where + '</div>';
       }
       const hig = r.hig;
       if (!hig) return '<span class="empty">-</span>';
@@ -3611,6 +3615,11 @@
 
       if (hig.error) {
         h += `<div class="err-badge" style="margin:.3rem 0"><strong>scan:</strong> ${esc(hig.error)}</div>`;
+      }
+      if (hig.total_ports) {
+        const secs = Math.round(hig.duration_seconds || 0);
+        const took = secs >= 90 ? Math.round(secs / 60) + ' min' : secs + ' s';
+        h += `<div style="font-size:.68rem;color:var(--muted);margin:.25rem 0">Checked ${(hig.scanned_ports || 0).toLocaleString()} of ${hig.total_ports.toLocaleString()} ports in ${took}${hig.via_tor ? ' through Tor' : ''}.${hig.note ? ' Note: ' + esc(hig.note) + '.' : ''}</div>`;
       }
 
       // Summary grid (matches BGP/Geo display)
@@ -3712,7 +3721,7 @@
     // restarts, 429 from the rate limiter, network blips) are retried with
     // back-off instead of being reported as a scan error. All-ports scans
     // over Tor can take ~25 min, so the budget is generous.
-    const HIG_POLL_MAX = 420;          // ~28 min at 4 s
+    const HIG_POLL_MAX = 540;          // ~36 min at 4 s (all ports through Tor can take 30)
     const HIG_POLL_MAX_FAILURES = 15;  // consecutive failed polls before giving up
     function pollHIG(r, attempts, failures = 0) {
       if (attempts > HIG_POLL_MAX) { _higDone(r, { error: 'scan timed out', ports: [] }); return; }
@@ -3724,7 +3733,13 @@
             // The server no longer knows this job: it restarted while the scan ran.
             _higDone(r, { error: 'scan lost (server restarted), run it again', ports: [] });
           }
-          else { setTimeout(() => pollHIG(r, attempts + 1, 0), 4000); }
+          else {
+            if (j && j.total && (!r._higProgress || r._higProgress.done !== j.done)) {
+              r._higProgress = { done: j.done, total: j.total, open: j.open || 0 };
+              _rerenderHIGCard(r);
+            }
+            setTimeout(() => pollHIG(r, attempts + 1, 0), 4000);
+          }
         })
         .catch(e => {
           if (failures + 1 >= HIG_POLL_MAX_FAILURES) {
@@ -3738,6 +3753,7 @@
 
     function _higDone(r, hig) {
       r._higPending = false;
+      r._higProgress = null;
       r.hig = hig || { error: 'no result', ports: [] };
       _rerenderHIGCard(r);
     }

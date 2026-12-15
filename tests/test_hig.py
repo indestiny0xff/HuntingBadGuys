@@ -85,6 +85,17 @@ def test_parse_xml_host_down():
     assert info.all_ports is True
 
 
+_STATS = {
+    "scanned_ports": 1000,
+    "total_ports": 1000,
+    "closed": 3,
+    "no_answer": 995,
+    "discovery_seconds": 1.0,
+    "tarpit": False,
+    "unconfirmed": 0,
+}
+
+
 # ── _build_argv ───────────────────────────────────────────────────────────────
 
 
@@ -160,6 +171,7 @@ async def test_scan_parses_subprocess_output():
     proc.communicate = AsyncMock(return_value=(_SAMPLE_XML.encode(), b""))
     with (
         patch.object(hig_svc.shutil, "which", return_value="/usr/bin/x"),
+        patch.object(hig_svc, "_discover", AsyncMock(return_value=([22, 443], _STATS))),
         patch.object(hig_svc.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)),
     ):
         info = await hig_svc.scan("185.220.101.45", via_tor=True, all_ports=True)
@@ -175,7 +187,110 @@ async def test_scan_empty_output_reports_error():
     proc.communicate = AsyncMock(return_value=(b"", b"some stderr noise"))
     with (
         patch.object(hig_svc.shutil, "which", return_value="/usr/bin/x"),
+        patch.object(hig_svc, "_discover", AsyncMock(return_value=([22, 443], _STATS))),
         patch.object(hig_svc.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)),
     ):
         info = await hig_svc.scan("8.8.8.8", via_tor=True)
     assert "some stderr noise" in info.error
+
+
+# ── Two-step scan: discovery, then identification of the open ports ───────────
+
+
+def test_build_argv_targets_only_the_open_ports():
+    argv = hig_svc._build_argv("1.2.3.4", via_tor=True, ports=[22, 8443])
+    assert argv[0] == "torsocks" and argv[-3:] == ["-p", "22,8443", "1.2.3.4"]
+    assert "-p-" not in argv
+
+
+def test_port_order_starts_with_the_common_ports(monkeypatch):
+    monkeypatch.setattr(hig_svc, "_top_cache", [443, 80, 22])
+    assert hig_svc._port_order(False) == [443, 80, 22]
+    everything = hig_svc._port_order(True)
+    assert everything[:3] == [443, 80, 22] and len(everything) == len(set(everything)) == 65535
+
+
+@pytest.mark.asyncio
+async def test_discovery_finds_open_ports_and_reports_progress(monkeypatch):
+    monkeypatch.setattr(hig_svc, "_top_cache", list(range(1, 601)))
+    seen = []
+
+    async def probe(ip, port, timeout):
+        return "open" if port in (22, 443) else ("closed" if port < 300 else "filtered")
+
+    monkeypatch.setattr(hig_svc, "_probe_direct", probe)
+    ports, stats = await hig_svc._discover(
+        "1.2.3.4", via_tor=False, all_ports=False, progress=lambda d, t, o: seen.append((d, t, o))
+    )
+    assert ports == [22, 443] and stats["scanned_ports"] == stats["total_ports"] == 600
+    assert stats["closed"] == 298 and stats["no_answer"] == 300 and seen[-1][1] == 600
+
+
+@pytest.mark.asyncio
+async def test_discovery_stops_on_a_host_that_answers_everywhere(monkeypatch):
+    monkeypatch.setattr(hig_svc, "_top_cache", list(range(1, 1001)))
+
+    async def probe(ip, port, timeout):
+        return "open"
+
+    monkeypatch.setattr(hig_svc, "_probe_direct", probe)
+    ports, stats = await hig_svc._discover("1.2.3.4", via_tor=False, all_ports=False)
+    assert stats["tarpit"] and len(ports) < 600
+
+
+@pytest.mark.asyncio
+async def test_scan_without_open_ports_skips_the_scanner():
+    launched = AsyncMock()
+    with (
+        patch.object(hig_svc.shutil, "which", return_value="/usr/bin/x"),
+        patch.object(hig_svc, "_discover", AsyncMock(return_value=([], _STATS))),
+        patch.object(hig_svc.asyncio, "create_subprocess_exec", launched),
+    ):
+        info = await hig_svc.scan("8.8.8.8", via_tor=True)
+    assert info.ports == [] and info.error is None and info.state == "up"
+    assert info.scanned_ports == 1000 and "exit relay" in info.note
+    launched.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_scan_keeps_the_ports_when_identification_fails():
+    proc = MagicMock()
+    proc.communicate = AsyncMock(return_value=(b"", b"boom"))
+    with (
+        patch.object(hig_svc.shutil, "which", return_value="/usr/bin/x"),
+        patch.object(hig_svc, "_discover", AsyncMock(return_value=([22, 8443], _STATS))),
+        patch.object(hig_svc.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)),
+    ):
+        info = await hig_svc.scan("8.8.8.8", via_tor=False)
+    assert [p.port for p in info.ports] == [22, 8443] and "boom" in info.error
+
+
+@pytest.mark.asyncio
+async def test_a_port_must_connect_twice_and_the_scanner_has_the_last_word(monkeypatch):
+    monkeypatch.setattr(hig_svc, "_top_cache", [22, 80, 443])
+    calls: dict[int, int] = {}
+
+    async def probe(ip, port, timeout):
+        calls[port] = calls.get(port, 0) + 1
+        return "open" if port != 80 or calls[port] == 1 else "filtered"  # 80 answers once only
+
+    monkeypatch.setattr(hig_svc, "_probe_direct", probe)
+    ports, stats = await hig_svc._discover("1.2.3.4", via_tor=False, all_ports=False)
+    assert ports == [22, 443] and stats["unconfirmed"] == 1
+
+    # 443 connected twice but the scanner then finds it filtered: it is dropped.
+    xml = (
+        '<nmaprun><host><status state="up"/><ports>'
+        '<port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/></port>'
+        '<port protocol="tcp" portid="443"><state state="filtered" reason="no-response"/></port>'
+        "</ports></host></nmaprun>"
+    )
+    proc = MagicMock()
+    proc.communicate = AsyncMock(return_value=(xml.encode(), b""))
+    with (
+        patch.object(hig_svc.shutil, "which", return_value="/usr/bin/x"),
+        patch.object(hig_svc, "_discover", AsyncMock(return_value=([22, 443, 8443], _STATS))),
+        patch.object(hig_svc.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc)),
+    ):
+        info = await hig_svc.scan("8.8.8.8", via_tor=False)
+    assert [p.port for p in info.ports] == [22, 8443]

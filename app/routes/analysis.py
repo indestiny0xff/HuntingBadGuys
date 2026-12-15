@@ -392,7 +392,11 @@ async def _run_hig_job(
     user_id: str, key: str, ip: str, via_tor: bool, all_ports: bool, rid: str | None
 ) -> None:
     try:
-        hig = await hig_svc.scan(ip, via_tor=via_tor, all_ports=all_ports)
+
+        def progress(done: int, total: int, found: int) -> None:
+            _hig_jobs[key] = {"status": "running", "done": done, "total": total, "open": found}
+
+        hig = await hig_svc.scan(ip, via_tor=via_tor, all_ports=all_ports, progress=progress)
         d = hig.model_dump()
         _hig_jobs[key] = {"status": "done", "hig": d}
         owner, stored = repo.find_result(rid)
