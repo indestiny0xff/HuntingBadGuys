@@ -383,6 +383,72 @@
            color:var(--text);padding:.45rem .95rem;border-radius:var(--r-sm);font-size:.78rem;
            box-shadow:var(--shadow);opacity:0;transition:opacity .2s;pointer-events:none;z-index:9999}
     #toast.show{opacity:1}
+    /* ── Filter panel: header, controls ── */
+    .fp-head{display:flex;align-items:center;gap:.5rem}
+    .fp-title{font-size:.86rem;font-weight:700;letter-spacing:-.01em;color:var(--text)}
+    .fp-count{min-width:1.15rem;height:1.15rem;padding:0 .32rem;border-radius:20px;background:var(--accent);color:var(--bg);
+              font-size:.62rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+    .fp-reset{margin-left:auto;background:none;border:0;padding:.15rem .1rem;font:inherit;font-size:.7rem;font-weight:600;
+              color:var(--muted);cursor:pointer;transition:color .15s}
+    .fp-reset:hover{color:var(--accent)}
+    .fp-reset:disabled{opacity:.35;cursor:default;color:var(--muted)}
+    .chips.seg{flex-wrap:nowrap;gap:2px;padding:3px;background:var(--surf2);border:1px solid var(--border);border-radius:9px}
+    .chips.seg .chip{flex:1;text-align:center;border:0;background:none;border-radius:6px;padding:.32rem .5rem}
+    .chips.seg .chip.on{background:var(--surf-s);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.35),inset 0 0 0 1px var(--border2)}
+    .chip[data-f="status"]:not([data-v="all"])::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;
+              margin-right:.35rem;vertical-align:.06em;background:var(--muted)}
+    .chip[data-f="status"][data-v="2"]::before{background:var(--green)}
+    .chip[data-f="status"][data-v="3"]::before{background:var(--cyan)}
+    .chip[data-f="status"][data-v="4"]::before{background:var(--amber)}
+    .chip[data-f="status"][data-v="5"]::before,.chip[data-f="status"][data-v="err"]::before{background:var(--red)}
+    .chip[data-f="feat"]::before{content:'';display:inline-block;width:.62rem;height:.62rem;border-radius:3px;margin-right:.38rem;
+              vertical-align:-.06em;border:1px solid var(--border2);transition:all .15s}
+    .chip[data-f="feat"].on::before{background:var(--accent);border-color:var(--accent);
+              box-shadow:inset 0 0 0 2px var(--surf2)}
+    .dp-row{display:flex;gap:.28rem;flex-wrap:wrap}
+    .dp{padding:.22rem .58rem;border:1px solid var(--border);border-radius:20px;font:inherit;font-size:.7rem;font-weight:500;
+        color:var(--dim);cursor:pointer;transition:all .15s;background:var(--surf2)}
+    .dp:hover{border-color:var(--border2);color:var(--text)}
+    .dp.on{border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),.1)}
+    .fp-dates{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+    .fp-date{background:var(--surf2);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);font-size:.76rem;
+             padding:.3rem .5rem;outline:none;cursor:pointer;font-family:var(--mono);transition:border-color .15s;min-width:0}
+    .fp-date:focus{border-color:var(--accent)}
+    .fp-qr .btn-accent,.fp-qr .btn-accent:hover{color:var(--bg)}
+    .fp-hint{font-size:.62rem;color:var(--muted)}
+    .fp-hint kbd{font-family:var(--mono);font-size:.6rem;border:1px solid var(--border);border-radius:4px;padding:0 .28rem;background:var(--surf2)}
+    /* Desktop: a workspace instead of a centred column. Filters stay open in
+       a side panel, results take the rest of the page in one list. Phones and
+       tablets keep the stacked layout with the Filters button. */
+    @media(min-width:1100px){
+      .container,.footer-inner{max-width:min(1900px,97vw)}
+      .container{display:grid;grid-template-columns:320px minmax(0,1fr);column-gap:1.6rem;align-items:start}
+      .container>*{grid-column:2;min-width:0}
+      .container>.filter-panel{grid-column:1;grid-row:1/span 40;position:sticky;top:4.2rem;max-height:calc(100vh - 5rem);
+        overflow-y:auto;margin-top:1.4rem;transition:none;scrollbar-width:thin}
+      .filter-inner{margin-bottom:0;gap:0;padding:0;border-radius:14px;background:var(--surf-s)}
+      .fp-head{padding:.95rem 1.05rem .85rem;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:2;
+        background:var(--surf-s);border-radius:14px 14px 0 0}
+      .fp-row{flex-direction:column;gap:0;align-items:stretch!important}
+      .fp-grp{padding:.9rem 1.05rem;border-bottom:1px solid var(--border);gap:.55rem;min-width:0}
+      .fp-lbl{font-size:.68rem;font-weight:600;text-transform:none;letter-spacing:0;color:var(--dim)}
+      .chips{gap:.35rem}
+      .chip,.dp{padding:.3rem .65rem;font-size:.72rem}
+      .fp-grp .chips:has(.chip[data-f="status"]),.fp-grp .chips:has(.chip[data-f="feat"]){display:grid;grid-template-columns:repeat(3,1fr)}
+      .fp-grp .chips:has(.chip[data-f="feat"]){grid-template-columns:repeat(2,1fr)}
+      .chip[data-f="status"],.chip[data-f="feat"]{border-radius:8px;text-align:left;white-space:nowrap}
+      .chip[data-f="status"][data-v="all"]{text-align:center}
+      .fp-dates{flex-wrap:nowrap}
+      .fp-date{flex:1}
+      .fp-qr{flex-direction:column;align-items:stretch;padding:.9rem 1.05rem 1.05rem;gap:.6rem}
+      .fp-qwrap{min-width:0;gap:.55rem}
+      .fp-qwrap textarea{height:104px;line-height:1.5;border-radius:9px}
+      .fp-qr .btn-accent{flex:1;justify-content:center;padding:.5rem .7rem;border-radius:9px}
+      #btn-filter{display:none}
+      .card-hdr{padding:.7rem 1.1rem}
+      .card-target{font-size:.88rem}
+      .card-right{gap:.55rem}
+    }
     @media(max-width:560px){.hdr-stats{display:none}.paste-hint{display:none}}
   
   
@@ -446,10 +512,15 @@
 
   <div class="filter-panel" id="filter-panel">
     <div class="filter-inner">
+      <div class="fp-head">
+        <span class="fp-title">Filters</span>
+        <span class="fp-count" id="fp-count" style="display:none">0</span>
+        <button type="button" class="fp-reset" id="fp-reset" onclick="resetAll()" title="Back to the default filters">Reset</button>
+      </div>
       <div class="fp-row">
         <div class="fp-grp">
           <div class="fp-lbl">Type</div>
-          <div class="chips">
+          <div class="chips seg">
             <span class="chip on"  data-f="kind" data-v="all"    onclick="setChip(this,'kind')">All</span>
             <span class="chip"     data-f="kind" data-v="domain" onclick="setChip(this,'kind')">Domains</span>
             <span class="chip"     data-f="kind" data-v="ip"     onclick="setChip(this,'kind')">IPs</span>
@@ -482,18 +553,17 @@
       </div>
       <div class="fp-row" style="align-items:flex-end">
         <div class="fp-grp">
-          <div class="fp-lbl">Scan date range</div>
-          <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">
-            <input type="date" id="fp-date-from" title="From date"
-                   style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);font-size:.78rem;padding:.28rem .55rem;outline:none;cursor:pointer;font-family:var(--font);transition:border-color .2s;color-scheme:dark"
-                   onchange="F.dateFrom=this.value;refresh()"
-                   onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'"/>
-            <span style="color:var(--muted);font-size:.78rem">to</span>
-            <input type="date" id="fp-date-to" title="To date"
-                   style="background:var(--surf2);border:1px solid var(--border);border-radius:var(--r-sm);color:var(--text);font-size:.78rem;padding:.28rem .55rem;outline:none;cursor:pointer;font-family:var(--font);transition:border-color .2s;color-scheme:dark"
-                   onchange="F.dateTo=this.value;refresh()"
-                   onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'"/>
-            <button class="chip" onclick="F.dateFrom='';F.dateTo='';document.getElementById('fp-date-from').value='';document.getElementById('fp-date-to').value='';refresh()" title="Show all dates" style="white-space:nowrap">All dates</button>
+          <div class="fp-lbl">Scan date</div>
+          <div class="dp-row" id="dp-row">
+            <button type="button" class="dp" data-d="0" onclick="setDatePreset(0)">Today</button>
+            <button type="button" class="dp" data-d="7" onclick="setDatePreset(7)">7 days</button>
+            <button type="button" class="dp" data-d="30" onclick="setDatePreset(30)">30 days</button>
+            <button type="button" class="dp" data-d="all" onclick="setDatePreset('all')">All time</button>
+          </div>
+          <div class="fp-dates">
+            <input type="date" class="fp-date" id="fp-date-from" title="From date" aria-label="From date" onchange="F.dateFrom=this.value;refresh()"/>
+            <span style="color:var(--muted);font-size:.74rem">to</span>
+            <input type="date" class="fp-date" id="fp-date-to" title="To date" aria-label="To date" onchange="F.dateTo=this.value;refresh()"/>
           </div>
         </div>
       </div>
@@ -507,9 +577,9 @@
           <div id="ac-drop" class="ac-drop"></div>
           <div id="qerr" style="display:none" class="qerr"></div>
         </div>
-        <div style="display:flex;gap:.4rem">
-          <button class="btn btn-accent" id="btn-run" onclick="runQuery()">▶ Run</button>
-          <button class="btn" onclick="resetAll()">✕ Reset</button>
+        <div style="display:flex;gap:.6rem;align-items:center">
+          <button class="btn btn-accent" id="btn-run" onclick="runQuery()">Run query</button>
+          <span class="fp-hint"><kbd>Enter</kbd> to run</span>
         </div>
       </div>
     </div>
@@ -819,7 +889,10 @@ function clientFilter(pool){
 }
 
 function countF(){let n=0;if(F.kind!=='all')n++;if(F.status!=='all')n++;n+=F.feats.size;if(F.text)n++;if(F.query)n++;if(F.folder)n++;if(F.dateFrom||F.dateTo)n++;return n}
-function updateFUI(){const c=countF();const el=document.getElementById('fcnt');const btn=document.getElementById('btn-filter');el.style.display=c?'':'none';el.textContent=c;btn.classList.toggle('active',c>0)}
+function updateFUI(){const c=countF();const el=document.getElementById('fcnt');const btn=document.getElementById('btn-filter');el.style.display=c?'':'none';el.textContent=c;btn.classList.toggle('active',c>0);const fc=document.getElementById('fp-count');if(fc){fc.style.display=c?'':'none';fc.textContent=c}syncDatePreset()}
+function _isoDaysAgo(n){return new Date(Date.now()-n*864e5).toISOString().slice(0,10)}
+function setDatePreset(d){F.dateFrom=d==='all'?'':_isoDaysAgo(d);F.dateTo='';document.getElementById('fp-date-from').value=F.dateFrom;document.getElementById('fp-date-to').value='';refresh()}
+function syncDatePreset(){const cur=F.dateTo?null:(F.dateFrom?['0','7','30'].find(d=>_isoDaysAgo(+d)===F.dateFrom):'all');document.querySelectorAll('#dp-row .dp').forEach(b=>b.classList.toggle('on',b.dataset.d===cur))}
 function updateATags(){
   const tags=[];
   if(F.text)tags.push({l:`"${F.text}"`,c(){F.text='';document.getElementById('search-input').value='';refresh()}});

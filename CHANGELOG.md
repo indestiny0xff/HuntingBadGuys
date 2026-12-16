@@ -5,13 +5,20 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). This file is also shown in the
 admin console under the Changelog tab.
 
-## [Unreleased]
+## [1.3.5] - 2026-12-16
 
 ### Changed
 
 - README: a hall of fame listing the tools the platform relies on, with an
   invitation to suggest more through an issue.
 - GitHub releases carry their section of this changelog as release notes.
+- Public feed, Intel and Blog use the whole page on desktop screens (1100 px
+  and wider). The feed and Intel show the filters in a side panel that stays
+  open, with the results in one list across the rest of the page. The filter panel
+  is redesigned (active filter count, Reset, Today / 7 days / 30 days / All
+  time shortcuts for the scan date); the blog
+  lists posts in columns and a post shows its outline beside the text. Phones
+  and tablets keep the single-column layout.
 
 ## [1.3.4] - 2026-12-15
 
