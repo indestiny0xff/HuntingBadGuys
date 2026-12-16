@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). This file is also shown in the
 admin console under the Changelog tab.
 
+## [Unreleased]
+
+### Changed
+
+- README: a hall of fame listing the tools the platform relies on, with an
+  invitation to suggest more through an issue.
+- GitHub releases carry their section of this changelog as release notes.
+
 ## [1.3.4] - 2026-12-15
 
 ### Changed

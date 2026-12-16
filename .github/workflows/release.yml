@@ -124,7 +124,12 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             flags=""
             case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+            # Release notes: this version's section of the changelog.
+            awk -v head="## [${GITHUB_REF_NAME#v}]" \
+              'index($0, head) == 1 { on = 1; next } on && index($0, "## [") == 1 { exit } on' \
+              CHANGELOG.md > notes.md
+            grep -q '[^[:space:]]' notes.md || echo "See CHANGELOG.md for what changed in this version." > notes.md
             gh release create "$GITHUB_REF_NAME" --title "Hunting Bad Guys ${GITHUB_REF_NAME#v}" \
-              --notes "See CHANGELOG.md for what changed in this version." --verify-tag $flags
+              --notes-file notes.md --verify-tag $flags
           fi
           gh release upload "$GITHUB_REF_NAME" installers/* --clobber

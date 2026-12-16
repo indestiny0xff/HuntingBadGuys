@@ -65,6 +65,7 @@ with a small query language and organised into cases, reports and alerts.
 - [Query language](#query-language)
 - [Security](#security)
 - [Versioning and changelog](#versioning-and-changelog)
+- [Hall of fame](#hall-of-fame)
 - [Disclaimer](#disclaimer)
 - [License](#license)
 
@@ -788,6 +789,56 @@ also available in the admin console.
   non-root container, per-IP lockouts, origin checks, ReDoS and zip-bomb limits.
 - Modular codebase (`app/routes/*`), `uv` and `ruff` tooling, CI, dependency
   update script, admin changelog.
+
+## Hall of fame
+
+Hunting Bad Guys stands on the work of other projects. Thank you to the people
+who build and maintain them.
+
+Reverse engineering and file analysis
+
+- [radare2](https://github.com/radareorg/radare2): disassembly and binary analysis.
+- [r2ghidra](https://github.com/radareorg/r2ghidra) and the
+  [Ghidra](https://github.com/NationalSecurityAgency/ghidra) decompiler: pseudo-code.
+- [Detect-It-Easy](https://github.com/horsicq/Detect-It-Easy): packer, compiler
+  and file type identification.
+- [JADX](https://github.com/skylot/jadx) on [Eclipse Temurin](https://adoptium.net):
+  Android decompilation.
+- [UPX](https://github.com/upx/upx): unpacking UPX-packed binaries.
+
+Network and host intelligence
+
+- [Nmap](https://nmap.org): service identification and scripts.
+- [Tor](https://www.torproject.org) and
+  [torsocks](https://gitlab.torproject.org/tpo/core/torsocks): anonymised probes
+  and .onion targets.
+- [Playwright](https://playwright.dev) with Chromium: screenshots and page capture.
+- [dnspython](https://www.dnspython.org),
+  [python-whois](https://github.com/richardpenman/whois) and
+  [ipwhois](https://github.com/secynic/ipwhois): DNS, WHOIS and RDAP.
+- [crt.sh](https://crt.sh): certificate transparency search.
+- [BGPView](https://bgpview.io): routing and ASN data.
+- [MaxMind GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data)
+  through the [geoip2](https://github.com/maxmind/GeoIP2-python) reader and the
+  [P3TERX/GeoLite.mmdb](https://github.com/P3TERX/GeoLite.mmdb) mirror: IP geolocation.
+
+Platform
+
+- [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org),
+  [HTTPX](https://www.python-httpx.org) and [Pydantic](https://docs.pydantic.dev).
+- [PostgreSQL](https://www.postgresql.org) with
+  [asyncpg](https://github.com/MagicStack/asyncpg), and [Caddy](https://caddyserver.com)
+  for automatic HTTPS.
+- [Apache ECharts](https://echarts.apache.org), [highlight.js](https://highlightjs.org)
+  and [Font Awesome](https://fontawesome.com) in the interface.
+- [Electron](https://www.electronjs.org) and
+  [electron-builder](https://www.electron.build) for the desktop app.
+- [uv](https://docs.astral.sh/uv/), [Ruff](https://docs.astral.sh/ruff/) and
+  [pytest](https://pytest.org) for development.
+
+Know a tool that would make investigations better? Do not hesitate to
+[create an issue](https://github.com/indestiny0xff/HuntingBadGuys/issues) and
+suggest it.
 
 ## Disclaimer
 
