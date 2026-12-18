@@ -7,6 +7,8 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.3.7] - 2026-12-18
+
 ### Changed
 
 - Public feed and Intel: clicking a result expands it in the list again
