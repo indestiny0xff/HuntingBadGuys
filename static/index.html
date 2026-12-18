@@ -1522,6 +1522,11 @@
     #dashboard-overlay { display: none; position: fixed; inset: 0; background: var(--bg); z-index: 8000; overflow-y: auto }
     .dash-topbar { display: flex; align-items: center; gap: .5rem; padding: .5rem 1rem; background: var(--surf); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2 }
     .dash-topbar h2 { font-size: .88rem; color: var(--text); flex: 1; font-weight: 700 }
+    .graph-scope { display: inline-flex; gap: 2px; padding: 2px; background: var(--surf2); border: 1px solid var(--border); border-radius: 8px }
+    .graph-scope button { border: 0; background: none; color: var(--dim); font: inherit; font-size: .68rem; font-weight: 600; padding: .22rem .6rem; border-radius: 6px; cursor: pointer }
+    .graph-scope button:hover:not(:disabled) { color: var(--text) }
+    .graph-scope button.on { background: var(--surf); color: var(--text); box-shadow: inset 0 0 0 1px var(--border2) }
+    .graph-scope button:disabled { opacity: .35; cursor: default }
     .dash-content { padding: .75rem 1rem }
     .dash-stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-bottom: .85rem }
     .stat-card { background: var(--surf); border: 1px solid var(--border); border-radius: 8px; padding: .55rem .75rem }
@@ -2049,6 +2054,7 @@
         <button class="btn btn-sm" onclick="doLogout()">Logout</button>
       </div>
       <button id="btn-guide" class="btn btn-sm" onclick="HBGAI.guide()" title="Setup checklist and guided tour">Guide</button>
+      <a id="btn-docs" class="btn btn-sm" href="/docs" target="_blank" rel="noopener" style="text-decoration:none" title="Documentation: how to do each task, step by step">Docs</a>
       <button id="theme-btn" class="btn btn-sm btn-icon" onclick="toggleTheme()" title="Toggle light/dark mode">&#9728;</button>
       <button class="btn btn-sm btn-danger" onclick="clearAll()">Clear all</button>
     </div>
@@ -2090,7 +2096,7 @@
           <label class="opt"><input type="checkbox" id="opt-files" checked> Root files</label>
           <label class="opt"><input type="checkbox" id="opt-cf" checked> Crawled Files</label>
           <label class="opt"><input type="checkbox" id="opt-whois" checked> WHOIS</label>
-          <label class="opt opt-wide"><input type="checkbox" id="opt-certs" checked> Certificate transparency</label>
+          <label class="opt" title="Certificate transparency: look up the certificates issued for the domain"><input type="checkbox" id="opt-certs" checked> CT</label>
           <label class="opt" title="Randomly pick a User-Agent from the HUNTER_USER_AGENTS pool on each request."><input type="checkbox" id="opt-ua"> Random UA</label>
           <label class="opt" title="Route the scan through Tor for a random exit IP - useful for small/low-profile analysis."><input type="checkbox" id="opt-ip"> Random IP</label>
           <label class="opt" title="Automatically extract IOCs (EFI) after analysis completes"><input type="checkbox" id="opt-efi"> EFI</label>
@@ -2312,6 +2318,11 @@
   <div id="graph-overlay">
     <div class="dash-topbar">
       <h2 id="graph-title" style="font-size:.9rem;flex:1">Case Graph</h2>
+      <div class="graph-scope" id="graph-scope" role="group" aria-label="Show">
+        <button type="button" data-scope="all" class="on" onclick="setGraphScope('all')" title="Everything in the case">All</button>
+        <button type="button" data-scope="domain" onclick="setGraphScope('domain')" title="Only what the domain scans found">Domains</button>
+        <button type="button" data-scope="ip" onclick="setGraphScope('ip')" title="Only what the IP scans found: addresses, networks, open ports and software">IPs</button>
+      </div>
       <span id="graph-legend" style="font-size:.65rem;color:var(--muted)"></span>
       <button class="ai-btn" onclick="HBGAI.openGraph()" title="Have an AI agent read this graph: clusters, hubs and pivots" style="padding:.3rem .55rem;font-size:.64rem">AI read</button>
       <button class="btn btn-sm" onclick="resetGraphPhysics()" style="color:var(--dim)">&#9881; Layout</button>
@@ -2509,6 +2520,12 @@
         if (higOn) currentResults.forEach(r => { if (r._id && r.kind === 'ip') r._higPending = true; });
         showResults(currentResults);
         loadStore();
+        // The scan belongs to the case it was started in, even when another
+        // case was selected meanwhile: say where the results went.
+        if (effectiveCaseId && effectiveCaseId !== activeCaseId) {
+          const started = casesData.find(c => c.id === effectiveCaseId);
+          showToast(`Scan finished: results filed in case "${started ? started.name : 'the one it was started in'}"`, 5000);
+        }
         if (higOn) autoRunHIG(currentResults);
 
         // Auto-run EFI / EFA / NT if opted in (domain mode only)
@@ -3251,6 +3268,7 @@
       ${r._id ? `<button class="ai-btn card-ai-btn" title="Triage or explain this result with an AI agent">AI</button>` : ''}
       ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm efi-btn" title="Extract IOCs (EFI)" style="color:var(--cyan);font-size:.62rem">EFI</button>` : ''}
       ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm efa-btn" title="Analyse files (EFA)" style="color:var(--purple);font-size:.62rem">EFA</button>` : ''}
+      ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm nt-btn" title="Capture network traffic (NT): loads the page in a sandboxed browser and records its requests" style="color:var(--blue);font-size:.62rem">NT</button>` : ''}
       ${r._id ? `<button class="btn btn-sm priv-btn" title="${r.is_private ? 'Mark public (currently private)' : 'Mark private'}" style="color:${r.is_private ? 'var(--amber)' : 'var(--muted)'}">${r.is_private ? '&#128274;' : '&#128275;'}</button>` : ''}
       <button class="btn btn-sm export-btn" title="Export JSON">&#8595;</button>
       <button class="btn btn-sm stix-btn" title="Export STIX 2.1 (MISP / OpenCTI)" style="color:#f97316;font-size:.6rem">STIX</button>
@@ -3272,6 +3290,8 @@
       if (efiBtn) efiBtn.addEventListener('click', e => { e.stopPropagation(); triggerEFI(r, card); });
       const efaBtn = head.querySelector('.efa-btn');
       if (efaBtn) efaBtn.addEventListener('click', e => { e.stopPropagation(); triggerEFA(r, card); });
+      const ntBtn = head.querySelector('.nt-btn');
+      if (ntBtn) ntBtn.addEventListener('click', e => { e.stopPropagation(); triggerNT(r, card); });
 
       card.appendChild(head);
 
@@ -5954,6 +5974,19 @@
       return h || '<span style="color:var(--muted);font-size:.72rem">No analysis data</span>';
     }
 
+    async function triggerNT(r, card) {
+      const btn = card.querySelector('.nt-btn');
+      if (btn) { btn.textContent='…'; btn.disabled=true; }
+      try {
+        const resp = await fetch(`/results/${r._id}/nt`, {method:'POST'});
+        if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.detail || ('HTTP ' + resp.status)); }
+        r.nt = await resp.json();
+        _refreshEFIEFA(r, card);
+        showToast(_ntHasData(r) ? 'Network capture complete' : 'Network capture complete: no requests recorded', 3000);
+      } catch(e) { showToast('NT failed: '+e.message, 3500); }
+      finally { if(btn){btn.textContent='NT';btn.disabled=false;} }
+    }
+
     async function triggerEFA(r, card, pathFilter) {
       const btn = card.querySelector('.efa-btn');
       if (btn) { btn.textContent='…'; btn.disabled=true; }
@@ -6412,6 +6445,42 @@
       }
     }
 
+    // The file page opened in its own tab: readable sizes, a viewer that
+    // fills the window, and the same light or dark mode and accent as the app.
+    function _popTheme() {
+      const accent = _graphAccent();
+      const light = _graphIsLight();
+      return [
+        ':root{--accent:' + accent + '}',
+        'html{font-size:17px}',
+        'body{padding:1.4rem 2.2vw 2rem}',
+        '.fname{font-size:1.15rem}.fmeta{font-size:.8rem}',
+        'table{font-size:.78rem}pre,.mono{font-size:.76rem}',
+        '.ddv-wrap{max-height:none;height:calc(100vh - 7rem);min-height:420px;border-radius:8px}',
+        '.ddv-pane{font-size:.74rem;min-width:340px}',
+        '.ddv-pane-hdr{font-size:.66rem;padding:.4rem .6rem}',
+        '.ddv-fn-hdr{font-size:.78rem;padding:.38rem .6rem}',
+        '.ddv-fn-addr,.ddv-fn-tog{font-size:.68rem}',
+        '.ddv-op{padding:.08rem .6rem;gap:.6rem}',
+        '.ddv-op-addr{font-size:.7rem;width:104px}.ddv-op-bytes{font-size:.7rem;width:118px}',
+        '.ddv-op-mnem{font-size:.76rem}',
+        '.ddv-pseudo{font-size:.78rem;line-height:1.6;padding:.5rem .7rem}',
+        '.ddv-no-pseudo{font-size:.74rem;padding:.5rem .7rem}',
+        light ? [
+          ':root{--bg:#ffffff;--surf:#ffffff;--surf2:#f8fafc;--surf3:#f1f5f9;--border:#e2e8f0;--border2:#cbd5e1;',
+          '--text:#0f172a;--fg:#0f172a;--muted:#64748b;--dim:#475569;',
+          '--green:#16a34a;--red:#dc2626;--amber:#d97706;--cyan:#0891b2;--purple:' + accent + '}',
+          'tr:hover td{background:rgba(0,0,0,.025)}',
+          '.ddv-fn{border-bottom:1px solid var(--border)}',
+          '.ddv-fn.ddv-hi{background:rgba(15,23,42,.04)}.ddv-fn-hdr:hover{background:rgba(15,23,42,.06)}',
+          '.ddv-op-bytes{color:#64748b}',
+          '.hx-hi{background:rgba(250,204,21,.6)}',
+          // pastel colours written for the dark page: deepen them on white
+          'body [style*="color:#"]{filter:brightness(.62) saturate(1.6)}',
+        ].join('') : '',
+      ].join('');
+    }
+
     async function _efaExpand(resultId, idx) {
       const e = await _efaFull(resultId, idx);
       if (!e) { showToast('EFA entry not found - re-run EFA then try again', 3000); return; }
@@ -6485,7 +6554,7 @@
         '.ddv-op-mnem .ddv-op2{color:var(--dim)}',
         '.ddv-pseudo{margin:0;padding:.3rem .4rem;white-space:pre-wrap;color:var(--fg);font-size:.57rem;line-height:1.55;background:transparent}',
         '.ddv-no-pseudo{color:var(--dim);font-size:.59rem;padding:.3rem .4rem;font-style:italic}',
-      ].join('');
+      ].join('') + _popTheme();
 
       // Inline the interactive functions needed by _renderEFAEntry output
       const _popJs = [
@@ -8107,6 +8176,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       txt:'#818cf8', asn:'#f59e0b', cidr:'#d97706', country:'#34d399', city:'#38bdf8',
       registrar:'#818cf8', email:'#94a3b8', cert:'var(--accent)', cert_issuer:'var(--accent)',
       san:'var(--accent)', file:'#4ade80', redirect:'#ec4899', social:'#06b6d4', ptr:'#71717a',
+      service:'#f97316', software:'#facc15', os:'#a3a3a3', wallet:'#fbbf24', nethost:'#fb7185',
     };
     // On a white page the pastel colours wash out: light mode uses deeper
     // shades of the same hues and dark labels.
@@ -8114,6 +8184,7 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       domain:'#7e22ce', ip:'#1d4ed8', ns:'#52525b', mx:'#b45309', cname:'#334155',
       txt:'#4338ca', asn:'#c2410c', cidr:'#92400e', country:'#047857', city:'#0369a1',
       registrar:'#4f46e5', email:'#475569', file:'#15803d', redirect:'#be185d', social:'#0e7490', ptr:'#3f3f46',
+      service:'#c2410c', software:'#a16207', os:'#525252', wallet:'#b45309', nethost:'#be123c',
     };
     function _graphIsLight() { return document.documentElement.getAttribute('data-theme') === 'light'; }
     function _graphAccent() {
@@ -8175,9 +8246,8 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         _graphData = await resp.json();
         if (!_graphData.nodes?.length) throw new Error('No data - scan some results first');
-        _renderGraph(_graphData);
-        document.getElementById('graph-legend').textContent =
-          `${_graphData.nodes.length} nodes · ${_graphData.edges.length} edges · ${_graphData.result_count} results`;
+        _graphScope = 'all';
+        _applyGraphScope();
       } catch (e) {
         loading.style.display = 'flex';
         loading.innerHTML = `<span style="color:var(--red)">&#9888; ${esc(e.message)}</span>`;
@@ -8671,6 +8741,31 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       return E[ext] || (ext ? ext.toUpperCase() : 'FILE');
     }
 
+    // Show the whole case, or only what the domain scans or the IP scans found.
+    let _graphScope = 'all';
+    function _scopedGraph() {
+      if (!_graphData || _graphScope === 'all') return _graphData;
+      const nodes = _graphData.nodes.filter(n => (n.kinds || []).includes(_graphScope));
+      const keep = new Set(nodes.map(n => n.id));
+      const edges = _graphData.edges.filter(e => keep.has(e.from) && keep.has(e.to));
+      return { ..._graphData, nodes, edges };
+    }
+    function _applyGraphScope() {
+      if (!_graphData) return;
+      const has = k => _graphData.nodes.some(n => (n.kinds || []).includes(k));
+      document.querySelectorAll('#graph-scope button').forEach(b => {
+        b.classList.toggle('on', b.dataset.scope === _graphScope);
+        if (b.dataset.scope !== 'all') b.disabled = !has(b.dataset.scope);
+      });
+      const g = _scopedGraph();
+      document.getElementById('graph-node-panel').style.display = 'none';
+      _renderGraph(g);
+      const total = _graphData.nodes.length;
+      document.getElementById('graph-legend').textContent =
+        `${g.nodes.length}${g.nodes.length !== total ? ' of ' + total : ''} nodes · ${g.edges.length} edges · ${_graphData.result_count} results`;
+    }
+    function setGraphScope(scope) { _graphScope = scope; _applyGraphScope(); }
+
     function closeGraph() {
       document.getElementById('graph-overlay').classList.remove('open');
       if (_visNetwork) { _visNetwork.destroy(); _visNetwork = null; }
@@ -8732,6 +8827,11 @@ function _rHxDownload(id,kind){var el=document.getElementById(id),u=_rHxBytes(id
       redirect:    {shape:'icon', icon:_icon('','#ec4899',24), font:{color:'#fce7f3',size:9}},
       social:      {shape:'icon', icon:_icon('','#06b6d4',24), font:{color:'#cffafe',size:9}},
       ptr:         {shape:'icon', icon:_icon('','#71717a',22), font:{color:'#d1d5db',size:9}},
+      service:     {shape:'icon', icon:_icon('\uf1e6','#f97316',24), font:{color:'#fed7aa',size:9}},
+      software:    {shape:'icon', icon:_icon('\uf1b2','#facc15',24), font:{color:'#fef08a',size:9}},
+      os:          {shape:'icon', icon:_icon('\uf108','#a3a3a3',22), font:{color:'#d4d4d4',size:9}},
+      wallet:      {shape:'icon', icon:_icon('\uf51e','#fbbf24',22), font:{color:'#fde68a',size:9}},
+      nethost:     {shape:'icon', icon:_icon('\uf6ff','#fb7185',22), font:{color:'#fecdd3',size:9}},
     };
 
     // Node style for the current mode: canvas colours cannot be CSS variables,

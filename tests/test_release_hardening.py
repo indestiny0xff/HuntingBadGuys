@@ -837,3 +837,52 @@ async def test_case_export_stix_and_misp(client):
     r = await client.get("/cases/nope/export")
     assert r.status_code == 404
     _stores.pop(uid, None)
+
+
+# ── A scan stays in the case it was started in ──────────────────────────────
+
+
+async def test_scan_keeps_its_case_when_scanned_again_outside_one(client, monkeypatch):
+    from app.routes import analysis
+
+    class _Result:
+        def __init__(self, target):
+            self.target = target
+
+        def model_dump(self):
+            return {"target": self.target, "kind": "domain", "dns": {}}
+
+    async def fake_browser():
+        return None
+
+    async def fake_analyse(target, req, browser):
+        return _Result(target)
+
+    monkeypatch.setattr(analysis, "ensure_browser", fake_browser)
+    monkeypatch.setattr(analysis, "_analyse_domain", fake_analyse)
+    await _register_and_login(client, "caseuser", "password123")
+    case = (await client.post("/cases", json={"name": "Op"})).json()
+
+    first = await client.post(
+        "/analyse/domain", json={"targets": ["shop.example"], "case_id": case["id"]}
+    )
+    assert first.status_code == 200 and first.json()[0]["case_id"] == case["id"]
+    # Same target again with no case selected: it is still filed in the case.
+    again = await client.post("/analyse/domain", json={"targets": ["shop.example"]})
+    assert again.json()[0]["_id"] == first.json()[0]["_id"]
+    assert again.json()[0]["case_id"] == case["id"]
+    # A target never filed anywhere stays outside any case.
+    other = await client.post("/analyse/domain", json={"targets": ["other.example"]})
+    assert "case_id" not in other.json()[0]
+
+
+# ── Documentation page ───────────────────────────────────────────────────────
+
+
+async def test_documentation_page_and_its_images(client):
+    r = await client.get("/docs")
+    assert r.status_code == 200 and "How to use" in r.text
+    assert "{{" not in r.text  # every placeholder filled in
+    assert (await client.get("/docs/img/graph.jpg")).status_code in (200, 404)
+    for bad in ("index.html", "..%2Findex.html", "a.svg", "A.JPG", "x.jpg.exe"):
+        assert (await client.get(f"/docs/img/{bad}")).status_code == 404, bad

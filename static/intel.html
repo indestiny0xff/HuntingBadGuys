@@ -383,6 +383,20 @@
            color:var(--text);padding:.45rem .95rem;border-radius:var(--r-sm);font-size:.78rem;
            box-shadow:var(--shadow);opacity:0;transition:opacity .2s;pointer-events:none;z-index:9999}
     #toast.show{opacity:1}
+    /* ── Light mode: the same colours as the App page ── */
+    [data-theme="light"] .kb-d{color:#5b21b6} [data-theme="light"] .kb-i{color:#0e7490}
+    [data-theme="light"] .s2{color:#15803d} [data-theme="light"] .s3{color:#1d4ed8}
+    [data-theme="light"] .s4{color:#b45309} [data-theme="light"] .s5{color:#7e22ce} [data-theme="light"] .se{color:#b91c1c}
+    [data-theme="light"] .cf-b,[data-theme="light"] .tag-folder{color:#b45309}
+    [data-theme="light"] .rc.ip{color:#0369a1} [data-theme="light"] .rc.dom{color:#4338ca} [data-theme="light"] .rc.txt{color:#15803d}
+    [data-theme="light"] .pd-exact,[data-theme="light"] .pd-close{color:#15803d}
+    [data-theme="light"] .pd-near{color:#b45309} [data-theme="light"] .pd-far{color:#b91c1c}
+    [data-theme="light"] .si > span{filter:brightness(.62) saturate(1.6)}
+    [data-theme="light"] .sec-body [style*="color:#"]{filter:brightness(.62) saturate(1.6)}
+    [data-theme="light"] .card{box-shadow:0 1px 2px rgba(15,23,42,.06)}
+    [data-theme="light"] .hdr-k[style]{color:var(--muted)!important;opacity:.8}
+    [data-theme="light"] details[open] > summary{background:rgba(var(--accent-rgb),.05)}
+    [data-theme="light"] summary:hover{background:rgba(0,0,0,.03)}
     /* ── Filter panel: header, controls ── */
     .fp-head{display:flex;align-items:center;gap:.5rem}
     .fp-title{font-size:.86rem;font-weight:700;letter-spacing:-.01em;color:var(--text)}
@@ -445,6 +459,18 @@
       .fp-qwrap textarea{height:104px;line-height:1.5;border-radius:9px}
       .fp-qr .btn-accent{flex:1;justify-content:center;padding:.5rem .7rem;border-radius:9px}
       #btn-filter{display:none}
+      /* An opened result takes the whole page under the top bar. */
+      #results-list>.card.open{position:fixed;left:0;right:0;bottom:0;top:var(--hdr-h,54px);z-index:90;margin:0;border:0;border-radius:0;
+        overflow-y:auto;background:var(--bg);box-shadow:none;animation:none;transform:none}
+      #results-list>.card.open>.card-hdr{position:sticky;top:0;z-index:3;background:var(--surf-s);border-bottom:1px solid var(--border);
+        padding:.95rem max(1.4rem,2.5vw)}
+      #results-list>.card.open>.card-body{border-top:0;padding:.4rem max(.6rem,1.8vw) 3rem}
+      #results-list>.card.open .card-target{font-size:1.05rem}
+      #results-list>.card.open .expand-ic{transform:none;font-size:0}
+      #results-list>.card.open .expand-ic::after{content:'Close \2715';font-size:.72rem;font-weight:600;color:var(--dim);
+        border:1px solid var(--border);border-radius:7px;padding:.32rem .65rem;background:var(--surf2)}
+      #results-list>.card.open .card-hdr:hover .expand-ic::after{color:var(--text);border-color:var(--border2)}
+      body.card-full{overflow:hidden}
       .card-hdr{padding:.7rem 1.1rem}
       .card-target{font-size:.88rem}
       .card-right{gap:.55rem}
@@ -548,6 +574,16 @@
             <span class="chip" data-f="feat" data-v="cf"         onclick="togFeat(this)">CloudFlare</span>
             <span class="chip" data-f="feat" data-v="whois"      onclick="togFeat(this)">WHOIS</span>
             <span class="chip" data-f="feat" data-v="certs"      onclick="togFeat(this)">Certs</span>
+            <span class="chip" data-f="feat" data-v="root files" data-q="root_files.status_code == 200" onclick="togFeat(this)" title="At least one root file was found">Root files</span>
+            <span class="chip" data-f="feat" data-v="files analysed" data-q="efa exists" onclick="togFeat(this)" title="Downloaded files were analysed">Files analysed</span>
+            <span class="chip" data-f="feat" data-v="network capture" data-q="nt exists" onclick="togFeat(this)" title="A network traffic capture exists">Network capture</span>
+            <span class="chip" data-f="feat" data-v="open ports" data-q="hig.ports exists" onclick="togFeat(this)" title="The host probe found open ports">Open ports</span>
+            <span class="chip" data-f="feat" data-v="telegram" data-q="efi.telegram exists" onclick="togFeat(this)" title="Telegram links found">Telegram</span>
+            <span class="chip" data-f="feat" data-v="discord" data-q="efi.discord exists" onclick="togFeat(this)" title="Discord invites found">Discord</span>
+            <span class="chip" data-f="feat" data-v="onion" data-q="efi.onion exists" onclick="togFeat(this)" title="Tor .onion addresses found">Onion links</span>
+            <span class="chip" data-f="feat" data-v="emails" data-q="efi.emails exists" onclick="togFeat(this)" title="Email addresses found">Emails</span>
+            <span class="chip" data-f="feat" data-v="crypto wallets" data-q="efi.crypto_btc exists OR efi.crypto_eth exists OR efi.crypto_xmr exists OR efi.crypto_trc20 exists OR efi.crypto_ltc exists" onclick="togFeat(this)" title="Bitcoin, Ethereum, Monero, Tron or Litecoin addresses found">Crypto wallets</span>
+            <span class="chip" data-f="feat" data-v="api keys" data-q="efi.api_key_generic exists OR efi.api_key_aws_key exists OR efi.api_key_google exists OR efi.api_key_github exists OR efi.api_key_stripe exists OR efi.api_key_openai exists OR efi.api_key_anthropic exists OR efi.slack_token exists OR efi.jwt exists" onclick="togFeat(this)" title="API keys or tokens found">API keys</span>
           </div>
         </div>
       </div>
@@ -906,7 +942,8 @@ function updateATags(){
   document.getElementById('active-tags').innerHTML=tags.map((t,i)=>`<div class="atag">${esc(t.l)}<button class="atag-x" onclick="_at[${i}].c()">✕</button></div>`).join('');
 }
 
-function refresh(){updateFUI();updateATags();if(F.query){runQuery();return}VIEW=clientFilter(ALL);sortView();RO=0;render(true);updateStats()}
+function featQuery(){return [...document.querySelectorAll('[data-f="feat"].on[data-q]')].map(c=>'('+c.dataset.q+')')}
+function refresh(){updateFUI();updateATags();if(F.query||featQuery().length){runQuery();return}VIEW=clientFilter(ALL);sortView();RO=0;render(true);updateStats()}
 function sortView(){VIEW.sort((a,b)=>sortAsc?(a.scanned_at||'').localeCompare(b.scanned_at||''):(b.scanned_at||'').localeCompare(a.scanned_at||''))}
 function togglePanel(){document.getElementById('filter-panel').classList.toggle('open');document.getElementById('btn-filter').classList.toggle('active')}
 function setChip(el,f){document.querySelectorAll(`[data-f="${f}"]`).forEach(c=>c.classList.remove('on','on-g','on-c','on-a','on-r'));el.classList.add(el.dataset.on||'on');F[f]=el.dataset.v;refresh()}
@@ -915,14 +952,15 @@ function togFeat(el){const v=el.dataset.v;el.classList.toggle('on')?F.feats.add(
 async function runQuery(){
   const q=document.getElementById('fp-q').value.trim();
   const errEl=document.getElementById('qerr');errEl.style.display='none';F.query=q;
-  if(!q){VIEW=clientFilter(ALL);sortView();RO=0;render(true);updateStats();updateFUI();updateATags();hideModeP();return}
+  const fq=featQuery();
+  if(!q&&!fq.length){VIEW=clientFilter(ALL);sortView();RO=0;render(true);updateStats();updateFUI();updateATags();hideModeP();return}
   const btn=document.getElementById('btn-run');btn.textContent='…';
   try{
-    const resp=await fetch('/feed/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q})});
-    if(!resp.ok){const d=await resp.json().catch(()=>({}));errEl.textContent='Error: '+(d.detail||resp.status);errEl.style.display='block';btn.textContent='▶ Run';return}
-    VIEW=clientFilter(await resp.json());sortView();RO=0;render(true);updateStats();updateFUI();updateATags();showModeP('query','Query');
+    const resp=await fetch('/feed/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:[...fq,...(q?['('+q+')']:[])].join(' AND ')})});
+    if(!resp.ok){const d=await resp.json().catch(()=>({}));errEl.textContent='Error: '+(d.detail||resp.status);errEl.style.display='block';btn.textContent='Run query';return}
+    VIEW=clientFilter(await resp.json());sortView();RO=0;render(true);updateStats();updateFUI();updateATags();if(q)showModeP('query','Query');else hideModeP();
   }catch(e){errEl.textContent=e.message;errEl.style.display='block'}
-  btn.textContent='▶ Run';
+  btn.textContent='Run query';
 }
 function resetAll(){Object.assign(F,{kind:'all',status:'2',feats:new Set(),text:'',query:'',folder:'',dateFrom:_defaultDateISO(),dateTo:''});document.getElementById('search-input').value='';document.getElementById('fp-q').value='';document.getElementById('fp-date-from').value=F.dateFrom;document.getElementById('fp-date-to').value=F.dateTo;document.getElementById('qerr').style.display='none';document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on','on-g','on-c','on-a','on-r'));setChipV('kind','all');setChipV('status','2');populateFolderUI();clearPhash();hideModeP();refresh()}
 function showModeP(type,lbl){const el=document.getElementById('mode-pill');el.className='mode-pill '+(type==='phash'?'mode-phash':'mode-query');el.textContent=lbl;el.style.display=''}
@@ -1344,11 +1382,26 @@ function buildCard(r,isPhash){
   return card;
 }
 
+/* Desktop: one result open at a time, shown full page; Escape closes it. */
+function _syncFull(card,opened){
+  if(opened)document.querySelectorAll('#results-list>.card.open').forEach(c=>{if(c!==card)c.classList.remove('open')});
+  const h=document.querySelector('header');
+  if(h)document.documentElement.style.setProperty('--hdr-h',Math.round(h.getBoundingClientRect().bottom)+'px');
+  document.body.classList.toggle('card-full',opened&&matchMedia('(min-width:1100px)').matches);
+  if(opened)card.scrollTop=0;
+}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!document.body.classList.contains('card-full'))return;
+  if(document.getElementById('lb')?.classList.contains('open')||document.querySelector('.help-modal.open,#help-modal.open'))return;
+  const c=document.querySelector('#results-list>.card.open');if(c){c.classList.remove('open');_syncFull(c,false)}
+});
+
 async function toggleCard(hdr){
   if(window.getSelection()?.toString())return;
   const card=hdr.closest('.card');const id=card.dataset.id;
   const wasOpen=card.classList.contains('open');
   card.classList.toggle('open',!wasOpen);
+  _syncFull(card,!wasOpen);
   if(wasOpen)return;
   const body=document.getElementById('body-'+id);
   if(body?.childNodes.length)return;
@@ -1472,7 +1525,7 @@ function skeleton(){const l=document.getElementById('results-list');l.innerHTML=
 
 function render(reset=false,isPhash=false){
   const list=document.getElementById('results-list');
-  if(reset){list.innerHTML='';RO=0}
+  if(reset){list.innerHTML='';RO=0;document.body.classList.remove('card-full')}
   if(!VIEW.length&&reset){list.innerHTML=`<div class="empty-state"><div class="empty-title">No results match</div><div class="empty-sub">Try adjusting your filters or query.</div></div>`;document.getElementById('results-header').style.display='flex';document.getElementById('rcount').innerHTML=`<strong>0</strong> <span>results</span>`;return}
   const slice=VIEW.slice(RO,RO+PS);
   const frag=document.createDocumentFragment();

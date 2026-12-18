@@ -83,6 +83,9 @@ with a small query language and organised into cases, reports and alerts.
 | Feeds | Public result feed with pHash similarity search, authenticated team feed, optional nightly import of OpenPhish, URLhaus, ThreatFox, PhishStats, ransomware.live and more |
 | Access | Local accounts with invite codes, OpenID Connect single sign-on, admin console with logs, account management (create, rename, reset passwords, roles), changelog and system info |
 
+Every instance carries its own how-to documentation at `/docs` (the **Docs**
+button in the app): one recipe per task, with screenshots.
+
 ## Desktop app
 
 The easiest way to install: download the installer for your system from the

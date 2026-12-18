@@ -211,7 +211,7 @@ body.ai-off .ai-btn { display: none }
 /* ── Roles: hide or disable what the caller's role does not allow ──────────
    The server refuses these actions anyway; this only keeps the interface honest. */
 body.deny-scan-run #btn-analyse { opacity: .45; pointer-events: none }
-body.deny-scan-run .efi-btn, body.deny-scan-run .efa-btn,
+body.deny-scan-run .efi-btn, body.deny-scan-run .efa-btn, body.deny-scan-run .nt-btn,
 body.deny-case-write .card .delete-btn, body.deny-case-write .card .priv-btn,
 body.deny-llm-run .card .ai-btn, body.deny-llm-run #graph-overlay .ai-btn, body.deny-llm-run #report-overlay .ai-btn,
 body.deny-report-publish #report-publish-btn, body.deny-report-publish #report-unpublish-btn { display: none !important }

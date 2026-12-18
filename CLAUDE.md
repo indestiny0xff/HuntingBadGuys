@@ -26,6 +26,10 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   fills `{{APP_NAME}}`, `{{BRAND_A}}`, `{{BRAND_B}}`, `{{PUBLIC_URL}}`,
   `{{YEAR}}` and injects `/branding.css` (theme palette). Never hard-code the
   product name or domain in templates.
+- `static/docs.html` is the how-to documentation served at `/docs` (Docs
+  button next to Guide); its screenshots live in `static/docs/` and are served
+  by `/docs/img/<name>`. When a feature changes what people click, update the
+  matching recipe there.
 - `app/iam.py` teams, roles and permissions: the only place that decides
   access. Routes call `iam.authorize_case` / `authorize_result` /
   `authorize_scope` / `require_personal` / `require_any`; never read

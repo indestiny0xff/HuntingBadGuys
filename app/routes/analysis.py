@@ -300,6 +300,9 @@ async def analyse_domain(
         d["is_private"] = req.is_private
         if req.case_id:
             d["case_id"] = req.case_id
+        elif existing_id and store.get(existing_id, {}).get("case_id"):
+            # Scanned again outside any case: the result stays in its case.
+            d["case_id"] = store[existing_id]["case_id"]
         if existing_id:
             await blobs.delete(existing_id)  # the fresh result has no file analysis yet
         store[d["_id"]] = d
@@ -369,6 +372,9 @@ async def analyse_ip(
         d["is_private"] = req.is_private
         if req.case_id:
             d["case_id"] = req.case_id
+        elif existing_id and store.get(existing_id, {}).get("case_id"):
+            # Scanned again outside any case: the result stays in its case.
+            d["case_id"] = store[existing_id]["case_id"]
         store[d["_id"]] = d
         index[d["target"]] = d["_id"]
         out.append(d)

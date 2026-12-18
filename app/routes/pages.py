@@ -274,6 +274,31 @@ async def features_page():
     return page_response("features.html")
 
 
+@router.get("/docs", include_in_schema=False)
+async def docs_page():
+    """How-to documentation for the people using the platform."""
+    return page_response("docs.html")
+
+
+_DOC_IMG_RE = re.compile(r"^[a-z0-9_-]{1,40}\.(jpg|png|webp)$")
+_DOC_IMG_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+
+
+@router.get("/docs/img/{name}", include_in_schema=False)
+async def docs_image(name: str):
+    """Screenshots used by the documentation, from ``static/docs/``."""
+    if not _DOC_IMG_RE.match(name):
+        raise HTTPException(status_code=404, detail="Not found")
+    path = STATIC_DIR / "docs" / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(
+        path,
+        media_type=_DOC_IMG_TYPES[name.rsplit(".", 1)[1]],
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
 # ── Static assets ─────────────────────────────────────────────────────────────
 
 _ASSET_RE = re.compile(r"^[a-z0-9_-]{1,40}\.(js|css)$")

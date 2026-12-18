@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Documentation - {{APP_NAME}}</title>
+  <meta name="description" content="How to use {{APP_NAME}}: scan domains and IPs, analyse files, build the case graph, write reports and work as a team."/>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root{
+      --bg:#03050a;--surf:#080c18;--surf-s:#080c18;--surf2:#0d1224;--surf3:#111829;
+      --border:#18243a;--border2:#1e2f4a;
+      --text:#e4ecf8;--muted:#445569;--dim:#6882a4;
+      --accent:#7c3aed;--accent-g:linear-gradient(135deg,#7c3aed,#6d28d9);
+      --cyan:#06b6d4;--green:#10b981;--amber:#f59e0b;--red:#ef4444;--purple:#a855f7;
+      --font:'Inter',system-ui,sans-serif;
+      --mono:'JetBrains Mono','Fira Code',ui-monospace,monospace;
+      --r:10px;--r-sm:7px;--r-xs:4px}
+    *{box-sizing:border-box}
+    html{font-size:14px}
+    body{margin:0;font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.7;
+      background-image:radial-gradient(ellipse 80% 40% at 50% -5%,rgba(var(--accent-rgb),.1) 0%,transparent 60%)}
+    body::before{content:'';position:fixed;top:0;left:0;right:0;height:2px;z-index:300;
+      background:linear-gradient(90deg,var(--accent) 0%,#06b6d4 45%,#10b981 80%,var(--accent) 100%)}
+    header{position:sticky;top:2px;z-index:100;background:color-mix(in srgb, var(--bg) 88%, transparent);border-bottom:1px solid var(--border);backdrop-filter:blur(20px);padding:0 1.1rem;height:52px;display:flex;align-items:center;gap:1rem}
+    .logo{display:flex;align-items:center;text-decoration:none;flex-shrink:0}
+    .logo-wm{font-size:.9rem;font-weight:800;letter-spacing:-.025em;background:linear-gradient(135deg,var(--text),var(--dim));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+    .logo-wm em{font-style:normal;-webkit-text-fill-color:var(--accent)}
+    .hdr-right{margin-left:auto;display:flex;align-items:center;gap:.5rem;flex-shrink:0;flex-wrap:wrap}
+    .btn{display:inline-flex;align-items:center;gap:.3rem;padding:.3rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surf2);color:var(--dim);cursor:pointer;font-size:.73rem;font-family:inherit;text-decoration:none;transition:all .15s}
+    .btn:hover{border-color:#2f3a4f;color:var(--text)}
+    article{max-width:760px;margin:0 auto;padding:2rem 1.1rem 4rem}
+    h1.title{font-size:1.9rem;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin:.2rem 0 .5rem}
+    .meta{display:flex;gap:.7rem;align-items:center;font-size:.72rem;color:var(--dim);flex-wrap:wrap;margin-bottom:1.5rem;padding-bottom:1rem;border-bottom:1px solid var(--border)}
+    .tag{font-size:.62rem;background:rgba(var(--accent-rgb),.12);border:1px solid rgba(var(--accent-rgb),.25);color:var(--accent);border-radius:20px;padding:.05rem .5rem}
+    .body h1,.body h2,.body h3{margin:1.4rem 0 .5rem;line-height:1.25;letter-spacing:-.01em}
+    .body h1{font-size:1.4rem}.body h2{font-size:1.2rem}.body h3{font-size:1.02rem}
+    .body p{margin:.7rem 0}.body ul,.body ol{margin:.7rem 0 .7rem 1.3rem}
+    .body code{background:var(--surf2);padding:.05rem .3rem;border-radius:3px;font-family:var(--mono);font-size:.85em}
+    .body pre{background:var(--surf2);padding:.8rem;border-radius:8px;overflow:auto;border:1px solid var(--border)}.body pre code{background:none;padding:0}
+    .body a{color:var(--accent)}
+    .body img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:.8rem 0}
+    .body blockquote{border-left:3px solid var(--accent);margin:.8rem 0;padding:.2rem .9rem;color:var(--muted)}
+    .body table{border-collapse:collapse;margin:.9rem 0;font-size:.8rem;width:100%;display:block;overflow-x:auto}
+    .body th,.body td{border:1px solid var(--border);padding:.35rem .6rem;text-align:left}.body th{background:var(--surf2)}
+    .cti-banner{position:relative;border-radius:10px;padding:1.4rem 1.5rem;margin:0 0 1.4rem;overflow:hidden;
+      background:linear-gradient(120deg,rgba(var(--accent-rgb),.30),rgba(var(--accent-rgb),.10) 55%,rgba(var(--accent-rgb),.18));border:1px solid rgba(var(--accent-rgb),.4)}
+    .cti-banner::before{content:'';position:absolute;left:0;top:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent) 0%,var(--accent2) 50%,var(--accent) 100%)}
+    .cti-banner-logo{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;color:var(--text)}.cti-banner-logo span{color:var(--accent)}
+    .cti-banner-tag{font-size:.72rem;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-top:.3rem}
+    .case-graph svg{width:100%;height:auto;display:block;border-radius:8px;margin:.8rem 0}
+    .empty{color:var(--muted);text-align:center;padding:3rem 1rem}
+    .downloads{display:flex;flex-wrap:wrap;gap:1.1rem;margin-top:2rem;padding-top:1.3rem;border-top:1px solid var(--border)}
+    .dl-btn{font-family:inherit;font-size:.78rem;font-weight:600;cursor:pointer;color:var(--text);
+      background:linear-gradient(120deg,rgba(var(--accent-rgb),.18),rgba(6,182,212,.12));
+      border:1px solid rgba(var(--accent-rgb),.35);border-radius:8px;padding:.5rem .9rem;transition:border-color .15s,transform .15s}
+    .dl-btn:hover{border-color:rgba(var(--accent-rgb),.6);transform:translateY(-1px)}
+    .toc{display:none}
+    .body h1,.body h2,.body h3{scroll-margin-top:4.5rem}
+    /* Desktop: the article takes the page, with its outline alongside. */
+    @media(min-width:1100px){
+      article{max-width:min(1700px,94vw)}
+      article.has-toc{display:grid;grid-template-columns:minmax(0,1fr) 280px;column-gap:3rem;align-items:start}
+      article.has-toc>.title,article.has-toc>.meta,article.has-toc>.downloads{grid-column:1/-1}
+      article.has-toc>.body{grid-column:1;min-width:0}
+      article.has-toc>.toc{display:block;grid-column:2;grid-row:3;position:sticky;top:4.5rem;max-height:calc(100vh - 6rem);overflow:auto;
+        border-left:1px solid var(--border);padding-left:1.1rem;font-size:.78rem}
+      .toc-title{font-size:.62rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem}
+      .toc a{display:block;color:var(--dim);text-decoration:none;padding:.22rem 0;line-height:1.35}
+      .toc a:hover{color:var(--accent)}
+      .toc a.l2{padding-left:.8rem}.toc a.l3{padding-left:1.6rem;font-size:.74rem}
+      .body{font-size:1.02rem}
+    }
+    @media(max-width:560px){
+      header{padding:.6rem .8rem;gap:.5rem;flex-wrap:wrap}
+      article{padding:1.2rem .85rem 3rem}
+      h1.title{font-size:1.4rem}
+      .cti-banner{padding:.85rem 1rem;border-radius:8px;margin-bottom:1rem}
+      .cti-banner-logo{font-size:1.02rem}
+      .cti-banner-tag{font-size:.58rem;letter-spacing:.1em}
+      .body pre{font-size:.72rem}
+      .body table{font-size:.72rem}
+    }
+  
+  
+    [data-theme=light] .nav-logo-wm, [data-theme=light] .logo-wm, [data-theme=light] h1, [data-theme=light] h2, [data-theme=light] h3 { color: var(--text); -webkit-text-fill-color: initial }
+  
+    /* Documentation layout */
+    .doc{max-width:min(1500px,96vw);margin:0 auto;padding:1.6rem 1.1rem 4rem}
+    .doc-nav input{width:100%;background:var(--surf2);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;font-size:.82rem;padding:.5rem .7rem;outline:none}
+    .doc-nav input:focus{border-color:var(--accent)}
+    #doc-toc{display:none}
+    .toc-group{margin-top:1.1rem}
+    .toc-title{font-size:.62rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:.3rem}
+    .doc-nav a{display:block;color:var(--dim);text-decoration:none;font-size:.8rem;line-height:1.35;padding:.24rem .6rem;border-left:2px solid var(--border)}
+    .doc-nav a:hover{color:var(--text)}
+    .doc-nav a.on{color:var(--text);border-left-color:var(--accent);font-weight:600}
+    .doc-main{min-width:0;font-size:1rem}
+    .doc-hero{padding:1.2rem 0 .4rem}
+    .doc-kicker{font-size:.66rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+    .doc-hero h1{font-size:2rem;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:.3rem 0 .5rem}
+    .doc-hero p{color:var(--dim);max-width:70ch;margin:0}
+    .doc-main h2{font-size:1.3rem;font-weight:750;letter-spacing:-.01em;line-height:1.25;margin:2.6rem 0 .7rem;padding-top:1.3rem;border-top:1px solid var(--border);scroll-margin-top:4.5rem}
+    .doc-main p,.doc-main li{max-width:78ch}
+    .doc-main p{margin:.7rem 0}
+    .doc-main ol,.doc-main ul{margin:.6rem 0 .8rem;padding-left:1.4rem}
+    .doc-main li{margin:.38rem 0}
+    .doc-main ol>li::marker{font-weight:700;color:var(--dim)}
+    .ui{display:inline-block;font-size:.84em;font-weight:600;line-height:1.3;padding:.04rem .42rem;border:1px solid var(--border2);border-radius:5px;background:var(--surf2);color:var(--text);white-space:nowrap}
+    kbd{font-family:var(--mono);font-size:.78em;padding:.05rem .35rem;border:1px solid var(--border2);border-bottom-width:2px;border-radius:4px;background:var(--surf2)}
+    .doc-main code{font-family:var(--mono);font-size:.86em;background:var(--surf2);padding:.06rem .3rem;border-radius:3px}
+    .doc-main pre{background:var(--surf2);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;overflow:auto;font-size:.84rem;line-height:1.55;max-width:100%}
+    .doc-main pre code{background:none;padding:0;font-size:inherit}
+    .doc-main table{border-collapse:collapse;margin:.9rem 0;font-size:.88rem;width:100%;max-width:900px}
+    .doc-main th,.doc-main td{border-bottom:1px solid var(--border);padding:.42rem .7rem .42rem 0;text-align:left;vertical-align:top}
+    .doc-main th{font-size:.66rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+    .doc-main td:first-child{white-space:nowrap;font-weight:600;padding-right:1.2rem}
+    .tip,.warn{border-left:3px solid var(--accent);background:var(--surf2);border-radius:0 8px 8px 0;padding:.6rem .9rem;font-size:.92rem}
+    .warn{border-left-color:var(--amber)}
+    figure{margin:1.1rem 0 1.4rem;max-width:1100px}
+    figure img{display:block;width:100%;height:auto;border:1px solid var(--border2);border-radius:10px;cursor:zoom-in;background:var(--surf2)}
+    figcaption{font-size:.8rem;color:var(--dim);margin-top:.45rem}
+    .doc-foot{margin-top:3rem;padding-top:1.2rem;border-top:1px solid var(--border);font-size:.8rem;color:var(--dim)}
+    #doc-lb{display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.88);align-items:center;justify-content:center;cursor:zoom-out;padding:2vh 2vw}
+    #doc-lb.open{display:flex}
+    #doc-lb img{max-width:100%;max-height:100%;border-radius:8px}
+    [hidden]{display:none!important}
+    @media(min-width:1000px){
+      .doc{display:grid;grid-template-columns:250px minmax(0,1fr);column-gap:3rem;align-items:start}
+      .doc-nav{position:sticky;top:4.4rem;max-height:calc(100vh - 5.5rem);overflow:auto;padding-right:.4rem}
+      #doc-toc{display:block}
+    }
+    @media(max-width:560px){
+      .doc-hero h1{font-size:1.5rem}
+      .doc-main td:first-child{white-space:normal}
+      .doc-main table{font-size:.8rem}
+    }
+  </style>
+</head>
+<body>
+<header>
+  <a href="/" class="logo"><span class="logo-wm">{{BRAND_A}}<em>{{BRAND_B}}</em></span></a>
+  <div class="hdr-right">
+    <a href="/app" class="btn">App</a>
+    <a href="/" class="btn">Public</a>
+    <a href="/intel" class="btn" id="nav-intel" style="display:none">Intel</a>
+    <a href="/blog" class="btn">Blog</a>
+    <a href="/docs" class="btn" aria-current="page">Docs</a>
+    <div class="theme-menu"><button type="button" class="btn theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:var(--text)"></span>Black</button></div></div>
+    <button type="button" class="btn mode-btn" onclick="hbgToggleMode()" title="Light / dark mode" aria-label="Toggle light or dark mode"><span class="mode-icon">&#9728;</span></button>
+  </div>
+</header>
+<script>fetch('/auth/me').then(r=>{if(r.ok){const e=document.getElementById('nav-intel');if(e)e.style.display=''}}).catch(()=>{});</script>
+<div class="doc" id="doc">
+<nav class="doc-nav" id="doc-nav" aria-label="Documentation">
+  <input type="search" id="doc-search" placeholder="Search the documentation" aria-label="Search the documentation"/>
+  <div id="doc-toc"></div>
+</nav>
+<main class="doc-main">
+<div class="doc-hero">
+  <div class="doc-kicker">Documentation</div>
+  <h1>How to use {{APP_NAME}}</h1>
+  <p>Practical recipes, one task at a time: what to click, what you get and what to do next. Names in <span class="ui">boxes</span> are the buttons and fields as they appear on screen.</p>
+</div>
+
+<section data-group="Start here">
+<h2 id="first-steps">Sign in and find your way</h2>
+<ol>
+  <li>Open the address of your server and sign in. A new teammate creates an account on the sign-in page with the invite code the administrator gave them, or signs in with single sign-on when it is configured.</li>
+  <li>You land on the <b>App</b> page. The left column holds your folders and cases, the scan form, the saved-results filter, alerts and notifications. Results appear on the right.</li>
+  <li>The header leads everywhere else: <span class="ui">Public</span> and <span class="ui">Intel</span> (feeds), <span class="ui">Blog</span>, <span class="ui">Assistant</span>, <span class="ui">Coworking</span>, <span class="ui">Teams</span>, <span class="ui">API</span>, and <span class="ui">Admin</span> for administrators.</li>
+  <li>Press <span class="ui">Guide</span> for a setup checklist and a guided tour of the page.</li>
+</ol>
+<figure><img src="/docs/img/app.jpg" alt="The App page: cases and scan form on the left, results on the right" loading="lazy"/><figcaption>The App page with a case selected and one result opened on its DNS section.</figcaption></figure>
+<p class="tip"><b>Light or dark.</b> The sun button in the header switches between light and dark mode, and <span class="ui">Theme</span> changes the accent colour. Both are remembered on this browser.</p>
+</section>
+
+<section data-group="Scanning">
+<h2 id="scan-domain">Scan a domain or a URL</h2>
+<ol>
+  <li>In <b>Targets</b>, type one target per line: a domain (<code>example.com</code>) or a full path (<code>phish.site/login</code>). Up to 50 targets per run by default.</li>
+  <li>Keep the <span class="ui">Domain</span> tab selected and tick what you want collected (table below).</li>
+  <li>Press <span class="ui">Analyse</span> or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. One card per target appears as soon as its scan ends.</li>
+</ol>
+<table>
+  <tr><th>Option</th><th>What it does</th></tr>
+  <tr><td>Private</td><td>Keeps the result out of the public feed.</td></tr>
+  <tr><td>Screenshot</td><td>Captures the page and computes a perceptual hash used to find look-alike pages.</td></tr>
+  <tr><td>Root files</td><td>Fetches well-known files at the root of the site (with SHA-1 and MinHash).</td></tr>
+  <tr><td>Crawled Files</td><td>Lists the files the page links to.</td></tr>
+  <tr><td>WHOIS</td><td>Registrar, dates, name servers and contacts.</td></tr>
+  <tr><td>CT</td><td>Certificate transparency: the certificates issued for the domain.</td></tr>
+  <tr><td>Random UA</td><td>Picks a different browser User-Agent for each request.</td></tr>
+  <tr><td>Random IP</td><td>Routes the scan through Tor so the target does not see your server's address.</td></tr>
+  <tr><td>EFI</td><td>Extracts indicators (emails, wallets, messaging handles, keys) right after the scan.</td></tr>
+  <tr><td>EFA</td><td>Analyses the files found right after the scan.</td></tr>
+  <tr><td>NT</td><td>Captures the network traffic of the page in a sandboxed browser.</td></tr>
+  <tr><td>RPT</td><td>Downloads an investigation report when the scan ends (creates a numbered case in the folder "Default" when no case is selected).</td></tr>
+  <tr><td>STIX</td><td>Exports a STIX 2.1 bundle for each result.</td></tr>
+</table>
+<p>DNS, the HTTP redirect chain with headers and TLS, and GeoIP are always collected.</p>
+
+<h2 id="scan-ip">Scan an IP address</h2>
+<ol>
+  <li>Type the addresses in <b>Targets</b> and select the <span class="ui">IP</span> tab. A hostname typed here is resolved first.</li>
+  <li>Leave <span class="ui">HIG</span> ticked to probe the host for open ports and services, and <span class="ui">Random IP</span> to run that probe through Tor instead of from your server's address.</li>
+  <li>Press <span class="ui">Analyse</span>. The card shows the network owner (ASN, prefix), GeoIP and reverse DNS at once; the host probe keeps running in the background and fills in when it is ready.</li>
+</ol>
+<p class="tip"><b>What the host probe returns.</b> Each open port with its service, product, version and CPE identifier, plus hostnames and a guess of the operating system. A port is reported only when it answers twice, which removes false positives.</p>
+<p class="warn"><b>A host probe is an active scan.</b> Only probe hosts you are allowed to probe. The permission <code>probe.run</code> controls who can start one.</p>
+
+<h2 id="read-result">Read a result</h2>
+<ol>
+  <li>Click a card to open it. Each section opens on its own: DNS, Geo IP, WHOIS, HTTP Chain, certificates, root files, crawled files, screenshot, then EFI, EFA and NT once they have run.</li>
+  <li>Click a screenshot to enlarge it.</li>
+  <li>Use the buttons on the card header to act on this one result (see the next recipes).</li>
+</ol>
+<table>
+  <tr><th>Card button</th><th>Action</th></tr>
+  <tr><td>AI</td><td>Triage or explain this result with an agent.</td></tr>
+  <tr><td>EFI</td><td>Extract indicators from the pages and files.</td></tr>
+  <tr><td>EFA</td><td>Analyse the files found.</td></tr>
+  <tr><td>NT</td><td>Capture the page's network traffic.</td></tr>
+  <tr><td>Lock</td><td>Switch the result between private and public.</td></tr>
+  <tr><td>Down arrow</td><td>Export the result as JSON.</td></tr>
+  <tr><td>STIX</td><td>Export a STIX 2.1 bundle (MISP, OpenCTI).</td></tr>
+  <tr><td>Cross</td><td>Remove the result.</td></tr>
+</table>
+
+<h2 id="efi">Extract indicators from a site (EFI)</h2>
+<ol>
+  <li>On a domain card press <span class="ui">EFI</span>, or tick <span class="ui">EFI</span> before scanning.</li>
+  <li>Open the new EFI section of the card: indicators are grouped by type (emails, Telegram, Discord, onion addresses, crypto wallets, API keys and tokens, paste sites and more, 65 patterns in total).</li>
+  <li>To run it on a whole case, press the <span class="ui">EFI</span> button on the case in the left column.</li>
+</ol>
+
+<h2 id="efa">Analyse and reverse a file (EFA)</h2>
+<ol>
+  <li>On a domain card press <span class="ui">EFA</span> (or the <span class="ui">EFA</span> button of a case for all its results). Every file found is identified and analysed statically: Android and iOS packages, Windows and Linux executables, PDF, Office documents, scripts.</li>
+  <li>Open the EFA section and a file: type, entropy, hex view, strings, and for executables the disassembly with pseudo-code (radare2 and r2ghidra), Detect-It-Easy signatures, and decompiled Java for Android packages (JADX).</li>
+  <li>Press the arrow button on a file to open its full analysis in its own tab, which leaves more room for the disassembly and the pseudo-code side by side.</li>
+  <li>Press <span class="ui">AI</span> on a file to let the reverse agent walk the functions and report behaviour, configuration and indicators.</li>
+</ol>
+<figure><img src="/docs/img/file.jpg" alt="File analysis in its own tab: disassembly on the left, pseudo-code on the right" loading="lazy"/><figcaption>A file opened in its own tab: disassembly on the left, pseudo-code on the right (sample data).</figcaption></figure>
+<p class="tip"><b>Nothing is executed.</b> Files are only read and disassembled. The largest file downloaded for analysis is set by <code>HUNTER_MAX_BINARY_MB</code> (100 MB by default).</p>
+
+<h2 id="nt">See what a page talks to (NT)</h2>
+<ol>
+  <li>On a domain card press <span class="ui">NT</span>, or tick <span class="ui">NT</span> before scanning.</li>
+  <li>The page is loaded in a sandboxed browser. Requests to other sites are recorded and blocked, so nothing is sent to them.</li>
+  <li>Open the NT section: fetch and XHR calls, WebSockets and the other resources the page tried to load, with what it tried to post.</li>
+</ol>
+<p>A page that makes no request gives an empty capture: that is a result, not an error.</p>
+</section>
+
+<section data-group="Finding things">
+<h2 id="query">Filter your results with a query</h2>
+<ol>
+  <li>Type in the bar above the results and press <kbd>Enter</kbd> or <span class="ui">Filter</span>. The small field on its left filters by target name as you type.</li>
+  <li>Press <span class="ui">?</span> for the field reference and examples. The cross clears the query.</li>
+  <li><b>Filter saved results</b> in the left column runs the same language over everything you saved.</li>
+</ol>
+<pre><code>dns.A == "1.2.3.4"
+final_headers.server contains "nginx" AND final_status == 200
+bgp.asn.asn == "AS15169"
+certs.san ~= "^login\\."
+efi.telegram exists AND NOT screenshot exists
+hig.ports.port == 3389
+(efi.crypto_btc exists OR efi.crypto_eth exists) AND kind == "domain"</code></pre>
+<table>
+  <tr><th>Operator</th><th>Meaning</th></tr>
+  <tr><td><code>==</code> <code>!=</code></td><td>Equal, different</td></tr>
+  <tr><td><code>contains</code> <code>startswith</code> <code>endswith</code></td><td>Text match</td></tr>
+  <tr><td><code>~=</code></td><td>Regular expression</td></tr>
+  <tr><td><code>in</code></td><td>One of a list</td></tr>
+  <tr><td><code>exists</code> <code>not exists</code></td><td>The field has a value (an empty list does not count)</td></tr>
+  <tr><td><code>AND</code> <code>OR</code> <code>NOT</code> <code>( )</code></td><td>Combine conditions. Write the words; <code>&amp;&amp;</code> and <code>||</code> are not accepted.</td></tr>
+</table>
+<p>A field that holds a list matches when any item matches.</p>
+
+<h2 id="feeds">Browse the feeds</h2>
+<ol>
+  <li><span class="ui">Public</span> lists every scan not marked private. <span class="ui">Intel</span> is the team feed: your scans and everything filed in the cases of your teams, private scans included.</li>
+  <li>Use the filter panel (on the left on a desktop screen, behind the filter button on a phone): type, HTTP status, features such as screenshot, root files, open ports, Telegram or wallets, and a date range. Several filters narrow the list together.</li>
+  <li>For anything more precise, type an advanced query and press <span class="ui">Run query</span>.</li>
+  <li>Click a result to open it. On a desktop screen it takes the whole page; <span class="ui">Close</span> or <kbd>Esc</kbd> returns to the list.</li>
+  <li>Inside a result, click a value (an address, a name server, a hash) to list the other results that share it.</li>
+</ol>
+<figure><img src="/docs/img/feed.jpg" alt="The feed with its filter panel" loading="lazy"/><figcaption>A feed with its filter panel.</figcaption></figure>
+<figure><img src="/docs/img/fullpage.jpg" alt="A feed result opened on the whole page" loading="lazy"/><figcaption>A result opened from the feed.</figcaption></figure>
+
+<h2 id="similar">Find pages that look alike</h2>
+<ol>
+  <li>Open a result that has a screenshot, in a feed.</li>
+  <li>Click the screenshot's perceptual hash. The list shows the scans whose screenshot is identical, close or near, which is how copies of the same phishing kit on other domains are found.</li>
+</ol>
+</section>
+
+<section data-group="Investigations">
+<h2 id="cases">Organise work in folders and cases</h2>
+<ol>
+  <li>In <b>Folders and cases</b> press the folder button to create a folder, and the plus button to create a case (name, optional folder and description).</li>
+  <li>When you belong to a team, choose the <b>Owner</b>: personal (only you) or a team, which shares the case with its members.</li>
+  <li>Click the case to select it. From then on every scan you run is filed in it, and the result list shows the case.</li>
+  <li>With a case selected, the header shows <span class="ui">Dashboard</span>, <span class="ui">Graph</span> and <span class="ui">Publication</span> for it.</li>
+</ol>
+<p class="tip"><b>A scan belongs to the case it was started in.</b> The case is fixed when you press Analyse. You can select another case or leave the case while the scan runs: its results, and the host probe that follows an IP scan, are still filed in the case you started from.</p>
+
+<h2 id="graph">Explore the case graph</h2>
+<ol>
+  <li>Select a case and press <span class="ui">Graph</span>.</li>
+  <li>Drag the background to move, scroll to zoom, drag a node to rearrange. <span class="ui">Fit</span> brings everything back in view and <span class="ui">Layout</span> changes the arrangement.</li>
+  <li>Use <span class="ui">All</span>, <span class="ui">Domains</span> or <span class="ui">IPs</span> to see the whole case, only what the domain scans found, or only what the IP scans found.</li>
+  <li>Click a node to read its details and jump to its neighbours. <span class="ui">AI read</span> asks an agent to describe clusters, hubs and outliers.</li>
+</ol>
+<figure><img src="/docs/img/graph.jpg" alt="Case graph linking two domains to their addresses, open ports and software" loading="lazy"/><figcaption>Two domains, their addresses, the open ports found by the host probe and the software behind them. Both hosts run the same web server, so they meet on one node (sample data).</figcaption></figure>
+<table>
+  <tr><th>From</th><th>Nodes in the graph</th></tr>
+  <tr><td>Domain scan</td><td>Addresses, name servers, mail servers, CNAME, notable TXT records, registrar, certificates and the other names on them, redirects, files</td></tr>
+  <tr><td>IP scan</td><td>Network (ASN), prefix, country and city, reverse DNS</td></tr>
+  <tr><td>Host probe</td><td>One node per open port (service, product, version, CPE), the software as a shared node, hostnames, operating system</td></tr>
+  <tr><td>EFI</td><td>Emails, Telegram, Discord, onion, WhatsApp, Signal and Pastebin links, crypto wallets</td></tr>
+  <tr><td>NT</td><td>The outside hosts the page contacted</td></tr>
+</table>
+<p class="tip"><b>Reading it.</b> A node shared by several results is the interesting one: the same address, certificate, wallet or software version behind two domains is what ties a campaign together.</p>
+
+<h2 id="dashboard">Get the overview of a case</h2>
+<ol>
+  <li>Select a case and press <span class="ui">Dashboard</span>.</li>
+  <li>The dashboard summarises the results of the case. Without a case selected it covers everything you saved.</li>
+</ol>
+
+<h2 id="report">Write and publish the report</h2>
+<ol>
+  <li>Select a case and press <span class="ui">Publication</span>. The report is written in markdown.</li>
+  <li>Insert evidence with one click: <span class="ui">Domains</span>, <span class="ui">IPs</span>, <span class="ui">IOCs</span> and <span class="ui">Files</span> insert tables built from the case, <span class="ui">Graph</span> embeds the case graph.</li>
+  <li><span class="ui">AI draft</span> asks an agent for sections and inserts them at the cursor. Read and correct them: the report is yours.</li>
+  <li>Press <span class="ui">Save</span>. While you edit, the case is yours: teammates see who is editing and get a read-only view.</li>
+  <li><span class="ui">Review</span> asks chosen teammates to approve the report. Each approves or requests changes with a comment.</li>
+  <li><span class="ui">Publish</span> puts the report on the public blog, with the report, the STIX bundle and the graph as downloads. <span class="ui">Unpublish</span> removes it.</li>
+</ol>
+<p class="tip"><b>Who can publish.</b> Publishing needs the <code>report.publish</code> permission (the Lead role). When reviewers were asked, publishing is blocked until all of them approved, and editing the report afterwards asks for their approval again.</p>
+
+<h2 id="export">Export results and indicators</h2>
+<ul>
+  <li><b>One result:</b> the down arrow on its card exports JSON, <span class="ui">STIX</span> exports a STIX 2.1 bundle for MISP or OpenCTI.</li>
+  <li><b>Every scan of a run:</b> tick <span class="ui">STIX</span> or <span class="ui">RPT</span> before pressing Analyse.</li>
+  <li><b>A whole case:</b> publish its report, or use the API.</li>
+</ul>
+
+<h2 id="alerts">Be told when something matches</h2>
+<ol>
+  <li>In <b>Alerts</b> press <span class="ui">+ New</span>.</li>
+  <li>Choose a case (optional), an email address (optional: without one the alert only shows in the app), a filter in the query language, and a schedule: every 5 minutes to every 24 hours, or daily at a fixed UTC time.</li>
+  <li>Press <span class="ui">Save alert</span>. Matches arrive in <b>Notifications</b> in the left column, and by email when an address was given and the server has email configured.</li>
+</ol>
+</section>
+
+<section data-group="Working as a team">
+<h2 id="teams">Share cases with a team</h2>
+<ol>
+  <li>An administrator opens <span class="ui">Admin</span>, tab <b>Access</b>, creates a team and adds members with a role each.</li>
+  <li>Create a case with the team as owner (or move an existing one). Its results, graph, report and agent runs are then shared with the members, whoever scanned them.</li>
+  <li><span class="ui">Teams</span> in the header shows your teams, their members and your role. A team lead manages the members from there.</li>
+  <li><span class="ui">Coworking</span> lists the cases of your teams with the state of their report, review and editing lock, and opens the case, the report or its activity log.</li>
+</ol>
+<table>
+  <tr><th>Role</th><th>Can</th></tr>
+  <tr><td>Viewer</td><td>Read cases, results, files, graph and dashboard; export.</td></tr>
+  <tr><td>Analyst</td><td>Viewer, plus scan, probe hosts, extract and analyse, edit cases and reports, review, manage alerts, run agents.</td></tr>
+  <tr><td>Lead</td><td>Analyst, plus publish on the blog and manage the team's members.</td></tr>
+</table>
+<p>Custom roles are made in the same tab by ticking permissions. Buttons you are not allowed to use are hidden.</p>
+
+<h2 id="api">Use the API</h2>
+<ol>
+  <li>Press <span class="ui">API</span> in the header and create a key. It is shown once: copy it then. A key with the read scope can view and export but never scan, edit or delete.</li>
+  <li>Send the key as a bearer token or in the <code>X-API-Key</code> header.</li>
+</ol>
+<pre><code>BASE={{PUBLIC_URL}}
+KEY=hbg_...
+
+# scan domains
+curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"targets":["example.com"],"screenshot":true}' $BASE/api/v1/analyse/domain
+
+# scan IP addresses
+curl -s -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{"targets":["1.1.1.1"]}' $BASE/api/v1/analyse/ip
+
+# query your results
+curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"query":"final_status == 200 AND dns.A exists"}' $BASE/api/v1/query</code></pre>
+</section>
+
+<section data-group="AI assistant">
+<h2 id="assistant-setup">Connect a model</h2>
+<ol>
+  <li><b>For everyone (administrator):</b> <span class="ui">Admin</span>, tab <b>Assistant</b>: choose the provider, paste the key, press <span class="ui">Load models</span> and pick a model.</li>
+  <li><b>For yourself:</b> <span class="ui">Assistant</span>, then <b>Settings</b>. Your own key replaces the team key for your account.</li>
+</ol>
+<p>Supported: Claude, OpenAI, OpenRouter, DeepSeek, Moonshot, and any server that speaks the OpenAI chat API (Ollama, vLLM, LM Studio), which keeps the evidence in house.</p>
+
+<h2 id="assistant-use">Ask an agent</h2>
+<ol>
+  <li>Press <span class="ui">AI</span> where the question is: on a case, a result card, an analysed file, the graph, a graph node, or in the report editor. <span class="ui">Assistant</span> in the header opens the same panel.</li>
+  <li>Pick the agent and start. The run works in the background; you can keep working.</li>
+  <li>Under the answer, <b>Ask a follow-up</b> continues the same analysis: ask why, how sure it is, or what to block first.</li>
+  <li><b>Saved runs</b> keeps every answer with its question, steps and model. An answer can be added to the publication or downloaded.</li>
+</ol>
+<table>
+  <tr><th>Agent</th><th>Use it to</th></tr>
+  <tr><td>Investigate case</td><td>Rank the clues of a case, state hypotheses and list the next pivots.</td></tr>
+  <tr><td>Triage result</td><td>Get a verdict on one domain or IP with the evidence behind it.</td></tr>
+  <tr><td>Reverse file</td><td>Find the main logic of a file, decode hidden strings, report behaviour and configuration.</td></tr>
+  <tr><td>Read the graph</td><td>Describe clusters, hubs, bridges and outliers.</td></tr>
+  <tr><td>Draft report</td><td>Write sections ready to insert in the publication.</td></tr>
+  <tr><td>Write detections</td><td>Produce YARA, Sigma and Suricata rules and hunting queries.</td></tr>
+  <tr><td>Explain</td><td>Explain the selected item or answer a question about it.</td></tr>
+</table>
+<p class="tip"><b>What leaves the server.</b> Nothing until you start a run. A run sends a bounded text digest of the selected evidence; screenshots and raw file bytes are never sent. Agents only read: they cannot scan, change or delete anything.</p>
+</section>
+
+<section data-group="Administration">
+<h2 id="admin">Manage accounts and the server</h2>
+<ul>
+  <li><b>Accounts:</b> <span class="ui">Admin</span> lists accounts and lets an administrator create, rename, reset a password or change a role.</li>
+  <li><b>Teams and roles:</b> tab <b>Access</b>.</li>
+  <li><b>Assistant:</b> the team model and key.</li>
+  <li><b>Logs and activity:</b> server logs and the instance-wide activity log (who changed what, and when).</li>
+  <li><b>System:</b> version, changelog and system information.</li>
+</ul>
+
+<h2 id="desktop">Run the server from the desktop app</h2>
+<ol>
+  <li>Install the desktop app and choose <b>Run a server on this computer</b> (needs Docker) or <b>Connect to a server</b> (paste the address a teammate shared).</li>
+  <li>For a server, choose who may connect: only this computer, people on your network, or the internet with your domain name. The last screen shows the address to share, the administrator password and an invite code for teammates.</li>
+  <li>Afterwards the dashboard starts, stops, updates and backs up the server. <b>Advanced settings</b> lists every server setting with its explanation; saving restarts the server.</li>
+  <li>To update: install the new version of the app over the old one, then press <b>Update server</b> in the dashboard.</li>
+</ol>
+<p>Closing the desktop app does not stop the server, so teammates keep working.</p>
+</section>
+
+<footer class="doc-foot">{{APP_NAME}} documentation. Something missing or unclear? Tell your administrator, or open an issue on the project page.</footer>
+</main>
+</div>
+<div id="doc-lb" onclick="this.classList.remove('open')"><img alt=""/></div>
+<script>
+(function(){
+  const toc=document.getElementById('doc-toc');
+  document.querySelectorAll('.doc-main section').forEach(sec=>{
+    const g=document.createElement('div');g.className='toc-group';
+    g.innerHTML='<div class="toc-title"></div>';g.firstChild.textContent=sec.dataset.group;
+    sec.querySelectorAll('h2').forEach(h=>{
+      const a=document.createElement('a');a.href='#'+h.id;a.textContent=h.textContent;a.dataset.id=h.id;g.appendChild(a);
+    });
+    toc.appendChild(g);
+  });
+  const links=[...toc.querySelectorAll('a')];
+  const heads=[...document.querySelectorAll('.doc-main h2')];
+  function spy(){
+    let cur=heads[0];
+    for(const h of heads){if(h.getBoundingClientRect().top<120)cur=h;else break}
+    links.forEach(a=>a.classList.toggle('on',a.dataset.id===cur.id));
+  }
+  addEventListener('scroll',spy,{passive:true});spy();
+  // Search: hide the recipes (heading and what follows it) that do not match.
+  document.getElementById('doc-search').addEventListener('input',e=>{
+    const q=e.target.value.trim().toLowerCase();
+    heads.forEach(h=>{
+      const parts=[h];let n=h.nextElementSibling;
+      while(n&&n.tagName!=='H2'){parts.push(n);n=n.nextElementSibling}
+      const hit=!q||parts.some(p=>p.textContent.toLowerCase().includes(q));
+      parts.forEach(p=>p.hidden=!hit);
+      const a=links.find(l=>l.dataset.id===h.id);if(a)a.hidden=!hit;
+    });
+    toc.querySelectorAll('.toc-group').forEach(g=>g.hidden=![...g.querySelectorAll('a')].some(a=>!a.hidden));
+  });
+  // Screenshots enlarge on click; one that is missing is simply left out.
+  const lb=document.getElementById('doc-lb');
+  document.querySelectorAll('figure img').forEach(img=>{
+    img.addEventListener('error',()=>img.closest('figure').remove());
+    img.addEventListener('click',()=>{lb.querySelector('img').src=img.src;lb.classList.add('open')});
+  });
+  addEventListener('keydown',e=>{if(e.key==='Escape')lb.classList.remove('open')});
+})();
+</script>
+</body>
+</html>

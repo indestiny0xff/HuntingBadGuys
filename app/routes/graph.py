@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
@@ -13,6 +14,54 @@ from ..models import UserInDB
 
 log = logging.getLogger(__name__)
 router = APIRouter()
+
+
+# IOC categories shown as nodes besides emails and Telegram.
+_EFI_CHANNELS = (
+    ("discord", "Discord"),
+    ("onion", "Onion"),
+    ("whatsapp", "WhatsApp"),
+    ("signal", "Signal"),
+    ("pastebin", "Pastebin"),
+)
+_EFI_WALLETS = (
+    ("crypto_btc", "Bitcoin"),
+    ("crypto_eth", "Ethereum"),
+    ("crypto_xmr", "Monero"),
+    ("crypto_trc20", "Tron"),
+    ("crypto_ltc", "Litecoin"),
+)
+
+
+def _cpe_label(cpe: str) -> str:
+    """'cpe:/a:nginx:nginx:1.24.0' -> 'nginx 1.24.0'."""
+    parts = [p for p in cpe.replace("cpe:2.3:", "cpe:/").split(":")[2:] if p and p != "*"]
+    if len(parts) >= 3 and parts[0] == parts[1]:
+        parts = parts[1:]
+    return " ".join(parts[:3]) or cpe
+
+
+def _nt_hosts(nt: dict, target: str) -> list[tuple[str, dict]]:
+    """Hosts other than the target that a network capture saw, busiest first."""
+    hosts: dict[str, dict] = {}
+    own = (target or "").lower()
+    for key, how in (
+        ("fetch_calls", "fetch"),
+        ("xhr_calls", "XHR"),
+        ("websockets", "WebSocket"),
+        ("other_calls", "loads"),
+    ):
+        for entry in nt.get(key) or []:
+            url = entry.get("url") if isinstance(entry, dict) else entry
+            try:
+                host = (urlsplit(str(url)).hostname or "").lower()
+            except ValueError:
+                continue
+            if not host or host == own or host.endswith("." + own):
+                continue
+            info = hosts.setdefault(host, {"count": 0, "how": how, "example": str(url)[:200]})
+            info["count"] += 1
+    return sorted(hosts.items(), key=lambda kv: -kv[1]["count"])
 
 
 def build_case_graph(results: list[dict]) -> dict:
@@ -26,11 +75,16 @@ def build_case_graph(results: list[dict]) -> dict:
     edges: list[dict] = []
     edge_set: set[tuple] = set()
     node_meta: dict[str, dict] = {}  # nid → detail metadata for frontend card
+    # nid → kinds of result ("domain", "ip") that produced the node, so the
+    # graph view can show the domain side, the IP side or both.
+    seen_by: dict[str, set[str]] = {}
+    current = {"kind": "domain"}
 
     def _node(nid: str, label: str, group: str, meta: dict) -> None:
         if nid not in nodes:
             nodes[nid] = {"id": nid, "label": label, "group": group}
             node_meta[nid] = {"type": group, "label": label, **meta}
+        seen_by.setdefault(nid, set()).add(current["kind"])
 
     def _edge(src: str, dst: str, rel: str, dashes: bool = False) -> None:
         key = (src, dst, rel)
@@ -42,6 +96,7 @@ def build_case_graph(results: list[dict]) -> dict:
         target = r.get("target", "")
         rid = r.get("_id", target)
         kind = r.get("kind", "domain")
+        current["kind"] = "ip" if kind == "ip" else "domain"
 
         # ── GeoIP helper (shared between domain A-records and standalone IPs) ──
         def _add_geo_for_ip(ip_nid: str, geo: dict) -> None:
@@ -305,6 +360,28 @@ def build_case_graph(results: list[dict]) -> dict:
                 nid = f"tg_{tg}"
                 _node(nid, tg[:28], "social", {"Telegram": tg})
                 _edge(rid, nid, "Telegram", dashes=True)
+            # Other channels, hidden services and wallets found in the pages
+            for cat, title in _EFI_CHANNELS:
+                for value in (efi.get(cat) or [])[:2]:
+                    value = str(value)
+                    nid = f"{cat}_{value[:80]}"
+                    _node(nid, value[:28], "social", {title: value, "Source": "EFI"})
+                    _edge(rid, nid, title, dashes=True)
+            for cat, coin in _EFI_WALLETS:
+                for value in (efi.get(cat) or [])[:2]:
+                    value = str(value)
+                    nid = f"wallet_{value}"
+                    _node(nid, value[:14] + "...", "wallet", {"Wallet": value, "Coin": coin})
+                    _edge(rid, nid, coin, dashes=True)
+
+            # Network capture: other hosts the page talked to
+            for host, info in _nt_hosts(r.get("nt") or {}, target)[:12]:
+                nid = f"nethost_{host}"
+                _node(nid, host[:30], "nethost", {"Host": host, "Source": "Network capture"})
+                node_meta[nid].setdefault("Requests", 0)
+                node_meta[nid]["Requests"] += info["count"]
+                node_meta[nid]["Example"] = info["example"]
+                _edge(rid, nid, info["how"], dashes=True)
 
         elif kind == "ip":
             bgp = r.get("bgp") or {}
@@ -330,6 +407,57 @@ def build_case_graph(results: list[dict]) -> dict:
                 )
                 _edge(ip_nid, pfx_nid, "prefix")
 
+            # Host probe: services, the software behind them, hostnames, OS
+            hig = r.get("hig") or {}
+            open_ports = [
+                p
+                for p in (hig.get("ports") or [])
+                if isinstance(p, dict) and (p.get("state") or "open") == "open"
+            ]
+            for port in open_ports[:40]:
+                number = port.get("port")
+                proto = port.get("protocol") or "tcp"
+                service = port.get("service") or ""
+                product = " ".join(x for x in (port.get("product"), port.get("version")) if x)
+                cpes = [c for c in (port.get("cpe") or []) if c]
+                svc_nid = f"svc_{target}_{proto}_{number}"
+                _node(
+                    svc_nid,
+                    f"{number}/{proto} {service}".strip(),
+                    "service",
+                    {
+                        "IP": target,
+                        "Port": f"{number}/{proto}",
+                        "Service": service,
+                        "Product": product,
+                        "Details": port.get("extra_info") or "",
+                        "CPE": ", ".join(cpes),
+                    },
+                )
+                _edge(ip_nid, svc_nid, "port")
+                # One node per software, shared by every host that runs it.
+                key = cpes[0] if cpes else product
+                if key:
+                    sw_nid = f"sw_{key[:120]}"
+                    _node(
+                        sw_nid,
+                        (product or _cpe_label(key))[:30],
+                        "software",
+                        {"Software": product or _cpe_label(key), "CPE": ", ".join(cpes)},
+                    )
+                    _edge(svc_nid, sw_nid, "runs")
+            for hostname in (hig.get("hostnames") or [])[:5]:
+                ptr_nid = f"ptr_{str(hostname)[:50]}"
+                _node(ptr_nid, str(hostname)[:28], "ptr", {"PTR": hostname, "IP": target})
+                _edge(ip_nid, ptr_nid, "hostname", dashes=True)
+            os_name = next(
+                (m.get("name") for m in (hig.get("os_matches") or []) if isinstance(m, dict)), None
+            )
+            if os_name:
+                os_nid = f"os_{os_name[:80]}"
+                _node(os_nid, os_name[:30], "os", {"Operating system": os_name})
+                _edge(ip_nid, os_nid, "OS", dashes=True)
+
             # HE.net PTR/DNS records
             for rec in (bgp.get("he_dns_records") or [])[:5]:
                 hostname = rec.get("Hostname") or rec.get("hostname") or ""
@@ -338,6 +466,8 @@ def build_case_graph(results: list[dict]) -> dict:
                     _node(ptr_nid, hostname[:28], "ptr", {"PTR": hostname, "IP": target})
                     _edge(ip_nid, ptr_nid, "PTR", dashes=True)
 
+    for nid, node in nodes.items():
+        node["kinds"] = sorted(seen_by.get(nid, ()))
     return {
         "nodes": list(nodes.values()),
         "edges": edges,

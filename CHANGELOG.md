@@ -5,6 +5,54 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). This file is also shown in the
 admin console under the Changelog tab.
 
+## [Unreleased]
+
+### Added
+
+- Public feed and Intel: more one-click feature filters (root files found,
+  files analysed, network capture, open ports, Telegram, Discord, onion links,
+  emails, crypto wallets, API keys). They combine with each other and with the
+  advanced query.
+
+- Documentation: a how-to page at `/docs`, opened with the Docs button next to
+  Guide. One recipe per task (scanning, extraction, file analysis, queries,
+  feeds, cases, graph, report, alerts, teams, API, assistant, administration,
+  desktop app) with screenshots, a searchable outline and the app's light or
+  dark mode.
+- Case graph: the host probe is now part of it. Each open port is a node
+  with its service, product, version and CPE; the software is its own node
+  shared by every host that runs it, so hosts with the same stack are linked.
+  Hostnames and the detected operating system are added too.
+- Case graph: more findings from the other sections (Discord, onion, WhatsApp,
+  Signal and Pastebin links, crypto wallets, and the outside hosts a page
+  contacted during a network capture).
+- Case graph: an All / Domains / IPs switch shows the whole case or only what
+  the domain scans or the IP scans found.
+- Public feed and Intel: on desktop an opened result takes the whole page
+  (Close or Escape returns to the list).
+- App: an NT button on each domain result, next to EFI and EFA, runs the
+  network traffic capture for that result only.
+
+### Changed
+
+- The file analysis page that opens in its own tab (hex view, disassembly and
+  r2ghidra pseudo-code) uses larger text, a viewer that fills the window, and
+  follows the app's light or dark mode and accent colour instead of always
+  being dark.
+- App: the "Certificate transparency" scan option is named "CT" and sits next
+  to WHOIS.
+
+### Fixed
+
+- A result filed in a case stays in that case when the same target is scanned
+  again with no case selected (it used to leave the case).
+- When another case is selected while a scan runs, a message says which case
+  the results were filed in.
+- Public feed and Intel in light mode: type and status badges, DNS values,
+  section icons and secondary header names used pale dark-mode colours that
+  washed out on white. They now use the same light-mode colours as the App
+  page.
+
 ## [1.3.5] - 2026-12-16
 
 ### Changed
