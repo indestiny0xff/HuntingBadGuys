@@ -7,6 +7,8 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-18
+
 ### Added
 
 - Public feed and Intel: more one-click feature filters (root files found,
