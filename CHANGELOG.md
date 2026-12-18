@@ -7,6 +7,12 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+### Changed
+
+- Public feed and Intel: clicking a result expands it in the list again
+  instead of taking the whole page. The result's own page still opens from
+  the link on its name.
+
 ## [1.3.6] - 2026-12-18
 
 ### Added

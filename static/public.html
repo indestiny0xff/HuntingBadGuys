@@ -459,18 +459,6 @@
       .fp-qwrap textarea{height:104px;line-height:1.5;border-radius:9px}
       .fp-qr .btn-accent{flex:1;justify-content:center;padding:.5rem .7rem;border-radius:9px}
       #btn-filter{display:none}
-      /* An opened result takes the whole page under the top bar. */
-      #results-list>.card.open{position:fixed;left:0;right:0;bottom:0;top:var(--hdr-h,54px);z-index:90;margin:0;border:0;border-radius:0;
-        overflow-y:auto;background:var(--bg);box-shadow:none;animation:none;transform:none}
-      #results-list>.card.open>.card-hdr{position:sticky;top:0;z-index:3;background:var(--surf-s);border-bottom:1px solid var(--border);
-        padding:.95rem max(1.4rem,2.5vw)}
-      #results-list>.card.open>.card-body{border-top:0;padding:.4rem max(.6rem,1.8vw) 3rem}
-      #results-list>.card.open .card-target{font-size:1.05rem}
-      #results-list>.card.open .expand-ic{transform:none;font-size:0}
-      #results-list>.card.open .expand-ic::after{content:'Close \2715';font-size:.72rem;font-weight:600;color:var(--dim);
-        border:1px solid var(--border);border-radius:7px;padding:.32rem .65rem;background:var(--surf2)}
-      #results-list>.card.open .card-hdr:hover .expand-ic::after{color:var(--text);border-color:var(--border2)}
-      body.card-full{overflow:hidden}
       .card-hdr{padding:.7rem 1.1rem}
       .card-target{font-size:.88rem}
       .card-right{gap:.55rem}
@@ -1377,26 +1365,11 @@ function buildCard(r,isPhash){
   return card;
 }
 
-/* Desktop: one result open at a time, shown full page; Escape closes it. */
-function _syncFull(card,opened){
-  if(opened)document.querySelectorAll('#results-list>.card.open').forEach(c=>{if(c!==card)c.classList.remove('open')});
-  const h=document.querySelector('header');
-  if(h)document.documentElement.style.setProperty('--hdr-h',Math.round(h.getBoundingClientRect().bottom)+'px');
-  document.body.classList.toggle('card-full',opened&&matchMedia('(min-width:1100px)').matches);
-  if(opened)card.scrollTop=0;
-}
-document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape'||!document.body.classList.contains('card-full'))return;
-  if(document.getElementById('lb')?.classList.contains('open')||document.querySelector('.help-modal.open,#help-modal.open'))return;
-  const c=document.querySelector('#results-list>.card.open');if(c){c.classList.remove('open');_syncFull(c,false)}
-});
-
 async function toggleCard(hdr){
   if(window.getSelection()?.toString())return;
   const card=hdr.closest('.card');const id=card.dataset.id;
   const wasOpen=card.classList.contains('open');
   card.classList.toggle('open',!wasOpen);
-  _syncFull(card,!wasOpen);
   if(wasOpen)return;
   const body=document.getElementById('body-'+id);
   if(body?.childNodes.length)return;
@@ -1453,7 +1426,7 @@ function skeleton(){const l=document.getElementById('results-list');l.innerHTML=
 
 function render(reset=false,isPhash=false){
   const list=document.getElementById('results-list');
-  if(reset){list.innerHTML='';RO=0;document.body.classList.remove('card-full')}
+  if(reset){list.innerHTML='';RO=0}
   if(!VIEW.length&&reset){list.innerHTML=`<div class="empty-state"><div class="empty-title">No results match</div><div class="empty-sub">Try adjusting your filters or query.</div></div>`;document.getElementById('results-header').style.display='flex';document.getElementById('rcount').innerHTML=`<strong>0</strong> <span>results</span>`;return}
   const slice=VIEW.slice(RO,RO+PS);
   const frag=document.createDocumentFragment();
