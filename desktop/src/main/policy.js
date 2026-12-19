@@ -63,7 +63,7 @@ function isAppPage(serverUrl, target) {
 
 /* Pages that carry their own link back to the app; the others get a
    "Back to the app" button from the desktop window. */
-const HAS_NAV = ['/', '/app', '/public', '/intel', '/admin', '/login'];
+const HAS_NAV = ['/', '/app', '/files', '/public', '/intel', '/admin', '/login'];
 function needsBackButton(serverUrl, target) {
   if (!isAppPage(serverUrl, target)) return false;
   const path = new URL(target).pathname.replace(/\/+$/, '') || '/';

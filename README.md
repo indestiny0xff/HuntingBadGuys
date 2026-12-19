@@ -44,13 +44,14 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.3.7-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
 ## Contents
 
 - [Features](#features)
+- [Files page](#files-page)
 - [Desktop app](#desktop-app)
 - [Quick start (Docker)](#quick-start-docker)
 - [Configuration](#configuration)
@@ -75,7 +76,8 @@ with a small query language and organised into cases, reports and alerts.
 |---|---|
 | Domain scan | DNS (A/AAAA/MX/TXT/NS/CNAME/SOA), WHOIS, HTTP chain with per-hop headers and TLS, certificate transparency, root files with SHA-1 and MinHash, crawled files, screenshot with perceptual hash, GeoIP per address |
 | IP scan | ASN and prefix (RDAP, BGPView, Hurricane Electric), GeoIP, optional Tor-routed service and OS probe (nmap with `--reason`) |
-| Extraction | EFI: 65 IOC patterns (credentials, wallets, messaging handles, paste sites, tunnels). EFA: static analysis of APK, IPA, PE, ELF, PDF, Office, scripts; radare2 and Ghidra decompilation; Detect-It-Easy; JADX |
+| Extraction | EFI: 65 IOC patterns (credentials, wallets, messaging handles, paste sites, tunnels). EFA: static analysis of APK, IPA, PE, ELF, PDF, Office, scripts; radare2 and Ghidra decompilation; Detect-It-Easy; JADX; .NET deobfuscation (de4dot, .NET Reactor Slayer) and C# decompilation (ILSpy); PyInstaller unpacking and Python decompilation (pyinstxtractor-ng, uncompyle6, pycdc); Java decompilation of JAR, WAR, AAR, DEX and class files (JADX); Office and RTF documents (oletools: macros, links, embedded objects); JavaScript deobfuscation (webcrack, js-beautify) |
+| Files page | Import a sample without scanning anything: drop a file or a password-protected zip (`infected` by default), analyse it with every tool and the reverse agent on one page, reopen earlier imports, and link an import to a scanned domain, a case or a folder. Nothing imported is executed or published |
 | Dynamic | Network-traffic capture in a sandboxed browser where cross-origin requests are recorded and blocked |
 | Workflow | Folders, cases, team-shared CTI reports with markdown and STIX export, relationship graph, dashboard, alert rules with email notifications, public blog |
 | Teams | Teams with per-member roles, eleven permissions and custom roles, team cases, a review step before publishing, one editor at a time, an activity log, read-only API keys |
@@ -85,6 +87,41 @@ with a small query language and organised into cases, reports and alerts.
 
 Every instance carries its own how-to documentation at `/docs` (the **Docs**
 button in the app): one recipe per task, with screenshots.
+
+## Files page
+
+Analyse a sample you already have, without scanning anything. The **Files**
+button (top bar, before **API**) opens a workspace where the import, the
+analysis, the assistant and the earlier imports all sit on one page.
+
+![The Files page: import form and earlier imports on the left, the analysis of the selected import on the right](docs/files-page.png)
+
+*An imported archive: Detect-It-Easy names the obfuscator and the JS view shows the cleaned script with the address it was hiding (harmless sample data).*
+
+- **Import**: drop any file, or a zip of samples. A password-protected zip is
+  opened with the password you give (`infected` by default) and each file
+  inside is analysed, 25 at most. 7z and RAR must be repacked as zip.
+- **Analyse**: the same file view as a file found on a scanned site. Strings,
+  hex and Detect-It-Easy for every file; disassembly and pseudo-code for
+  executables; JADX for APK, JAR, WAR, AAR, DEX and class files; ILSpy with
+  de4dot and .NET Reactor Slayer for .NET; pyinstxtractor-ng with uncompyle6
+  and pycdc for PyInstaller programs and `.pyc` files; oletools for Office
+  and RTF documents; webcrack and js-beautify for obfuscated JavaScript.
+- **Ask**: the AI button of a file hands it to the reverse agent, which reads
+  the decompiled code, macros and cleaned scripts.
+- **Come back**: every import stays in the list on the left with what was
+  already decompiled; filter it by name, hash or domain.
+- **Link to a project**: name the domain a sample came from and, when that
+  domain was scanned, the files join its File Analysis in the app (marked
+  IMPORTED, kept on rescan). Otherwise file the import in a case, at import
+  time or later, and it shows in that case and in its graph.
+
+Nothing imported is executed, and an import is private: it never reaches the
+public feed and cannot be made public. Documents and archives are parsed in
+separate restricted processes. The JavaScript deobfuscator never runs a script
+as a program; to recover hidden strings it may evaluate the obfuscator's own
+decoder inside an isolated V8 instance with no file, network or process
+access, which `HUNTER_JSDEOBF_SANDBOX=false` turns off.
 
 ## Desktop app
 
@@ -331,8 +368,9 @@ on restart, which is fine for development. To use PostgreSQL locally, start
 only the database: `docker compose up -d db` and set
 `HUNTER_DB_DSN=postgresql://hunter:<password>@localhost:5432/hunter`.
 
-Binary analysis tools (radare2, JADX, Detect-It-Easy, nmap, Tor) are only
-installed in the Docker image; the corresponding features report "not
+Binary analysis tools (radare2, JADX, Detect-It-Easy, ILSpy, de4dot,
+.NET Reactor Slayer, pyinstxtractor-ng, uncompyle6, pycdc, webcrack, nmap, Tor)
+are only installed in the Docker image; the corresponding features report "not
 available" when running outside it.
 
 Checks:
@@ -361,7 +399,9 @@ docker compose build --pull && docker compose up -d
 ```
 
 The script keeps the Playwright Python package and the Playwright base image on
-the same version, and updates radare2, JADX, Detect-It-Easy and the Temurin JRE.
+the same version, and updates radare2, JADX, Detect-It-Easy, the Temurin JRE
+ILSpy, pyinstxtractor-ng, uncompyle6 and webcrack. de4dot, .NET Reactor Slayer and pycdc
+are built from a pinned commit in the Dockerfile and are updated by hand.
 Commit the changed `pyproject.toml`, `uv.lock`, `Dockerfile` and `.env.example`.
 
 ## Threat feed ingestion
@@ -490,7 +530,7 @@ the admin console (**Access** tab) and decide what each member may do.
 | `report.review` | Review a report and approve it |  | x | x |
 | `report.publish` | Publish or unpublish on the public blog |  |  | x |
 | `alert.manage` | Create and delete alert rules |  | x | x |
-| `scan.run` | Scan, extract indicators, analyse and disassemble files |  | x | x |
+| `scan.run` | Scan, extract indicators, analyse and disassemble files, browse a site live |  | x | x |
 | `probe.run` | Host probes (active port and service scanning) |  | x | x |
 | `llm.run` | Start AI agent runs |  | x | x |
 | `team.manage` | Add or remove members, assign roles |  |  | x |
@@ -808,6 +848,20 @@ Reverse engineering and file analysis
 - [JADX](https://github.com/skylot/jadx) on [Eclipse Temurin](https://adoptium.net):
   Android decompilation.
 - [UPX](https://github.com/upx/upx): unpacking UPX-packed binaries.
+- [oletools](https://github.com/decalage2/oletools): macros, indicators and
+  embedded objects of Office and RTF documents.
+- [webcrack](https://github.com/j4k0xb/webcrack) and
+  [js-beautify](https://github.com/beautifier/js-beautify): JavaScript
+  deobfuscation and unpacking.
+- [pyinstxtractor-ng](https://github.com/pyinstxtractor/pyinstxtractor-ng):
+  unpacking PyInstaller programs.
+- [uncompyle6](https://github.com/rocky/python-uncompyle6) and
+  [pycdc](https://github.com/zrax/pycdc): Python bytecode decompilation.
+- [ILSpy](https://github.com/icsharpcode/ILSpy): .NET decompilation to C#.
+- [de4dot](https://github.com/kant2002/de4dot) (maintained fork of the
+  [original](https://github.com/de4dot/de4dot)): .NET deobfuscation.
+- [.NET Reactor Slayer](https://github.com/SychicBoy/NETReactorSlayer):
+  deobfuscation of .NET Reactor.
 
 Network and host intelligence
 

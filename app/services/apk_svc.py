@@ -473,6 +473,30 @@ def _run_apk_sync(data: bytes) -> dict[str, Any]:
     return result
 
 
+_JAVA_SUFFIX = {"dex": ".dex", "class": ".class", "aar": ".aar"}  # the others are read as .jar
+
+
+async def decompile_java(data: bytes, kind: str = "jar") -> dict[str, Any]:
+    """Decompile a JAR, WAR, EAR, AAR, DEX or class file with JADX. The file
+    is only read by the decompiler, never loaded or run."""
+    if not jadx_available():
+        return {"status": "not_available", "total_classes": 0, "classes": []}
+    fd, path = tempfile.mkstemp(suffix=_JAVA_SUFFIX.get(kind, ".jar"))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        return await asyncio.wait_for(
+            asyncio.to_thread(_run_jadx_sync, path), timeout=_JADX_TIMEOUT + 30
+        )
+    except TimeoutError:
+        return {"status": "timeout", "total_classes": 0, "classes": []}
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 async def analyse(data: bytes) -> dict[str, Any]:
     """Full APK analysis (async entry point)."""
     try:

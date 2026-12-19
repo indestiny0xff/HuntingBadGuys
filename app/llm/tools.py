@@ -209,11 +209,43 @@ _SPECS: dict[str, dict[str, Any]] = {
         ),
     },
     "get_java_class": {
-        "description": "Decompiled Java source of one class of an APK, by the class path shown "
+        "description": "Decompiled Java source of one class of an APK or JAR, by the class path shown "
         "in java_classes.",
         "parameters": _schema(
             {"result_id": _RID, "path": _PATH, "class_path": {"type": "string"}},
             ["result_id", "path", "class_path"],
+        ),
+    },
+    "get_dotnet_class": {
+        "description": "Decompiled C# source of one file of a .NET assembly, by the path shown "
+        "in dotnet_classes. The source comes from the deobfuscated file when one was produced.",
+        "parameters": _schema(
+            {"result_id": _RID, "path": _PATH, "class_path": {"type": "string"}},
+            ["result_id", "path", "class_path"],
+        ),
+    },
+    "get_office_macro": {
+        "description": "Source of one VBA or Excel 4 macro module of an Office document, by the "
+        "name shown in office.macros.",
+        "parameters": _schema(
+            {"result_id": _RID, "path": _PATH, "macro_name": {"type": "string"}},
+            ["result_id", "path", "macro_name"],
+        ),
+    },
+    "get_deobfuscated_js": {
+        "description": "Cleaned source of a script after deobfuscation. With module_path, one "
+        "module of an unpacked bundle (paths in javascript.modules).",
+        "parameters": _schema(
+            {"result_id": _RID, "path": _PATH, "module_path": {"type": "string"}},
+            ["result_id", "path"],
+        ),
+    },
+    "get_python_module": {
+        "description": "Recovered Python source (or bytecode listing) of one module of a "
+        "PyInstaller program or .pyc file, by the path shown in python_modules.",
+        "parameters": _schema(
+            {"result_id": _RID, "path": _PATH, "module_path": {"type": "string"}},
+            ["result_id", "path", "module_path"],
         ),
     },
 }
@@ -525,11 +557,57 @@ class Toolbox:
 
     async def _get_java_class(self, args: dict) -> Any:
         entry = await self._entry(args)
-        classes = ((entry.get("apk") or {}).get("jadx") or {}).get("classes") or []
+        jadx = (entry.get("apk") or {}).get("jadx") or entry.get("jadx") or {}
+        classes = jadx.get("classes") or []
         wanted = str(args.get("class_path", ""))
         cls = next((c for c in classes if c.get("path") == wanted), None)
         if not cls:
             raise ToolFailure("No such class. Use the paths listed in java_classes.")
+        return ctx.clip_text(cls.get("source") or "", 30_000)
+
+    async def _get_office_macro(self, args: dict) -> Any:
+        entry = await self._entry(args)
+        macros = (entry.get("office") or {}).get("macros") or []
+        wanted = str(args.get("macro_name", ""))
+        macro = next((m for m in macros if m.get("name") == wanted), None)
+        if not macro:
+            raise ToolFailure("No such macro. Use the names listed in office.macros.")
+        return ctx.clip_text(macro.get("source") or "", 30_000)
+
+    async def _get_deobfuscated_js(self, args: dict) -> Any:
+        entry = await self._entry(args)
+        js = entry.get("jsdeobf") or {}
+        if js.get("status") != "ok":
+            raise ToolFailure("This script was not deobfuscated (the JS view of the file does it).")
+        wanted = str(args.get("module_path") or "")
+        if wanted:
+            mod = next((m for m in js.get("modules") or [] if m.get("path") == wanted), None)
+            if not mod:
+                raise ToolFailure("No such module. Use the paths listed in javascript.modules.")
+            return ctx.clip_text(mod.get("source") or "", 30_000)
+        return ctx.clip_text(js.get("source") or "", 30_000)
+
+    async def _get_python_module(self, args: dict) -> Any:
+        entry = await self._entry(args)
+        modules = (entry.get("python") or {}).get("modules") or []
+        wanted = str(args.get("module_path", ""))
+        mod = next((m for m in modules if m.get("path") == wanted), None)
+        if not mod:
+            raise ToolFailure("No such module. Use the paths listed in python_modules.")
+        note = ""
+        if mod.get("bytecode"):
+            note = "# bytecode listing: this module could not be decompiled\n"
+        elif mod.get("partial"):
+            note = "# decompilation is incomplete: some blocks are missing or wrong\n"
+        return note + ctx.clip_text(mod.get("source") or "", 30_000)
+
+    async def _get_dotnet_class(self, args: dict) -> Any:
+        entry = await self._entry(args)
+        classes = (entry.get("dotnet") or {}).get("classes") or []
+        wanted = str(args.get("class_path", ""))
+        cls = next((c for c in classes if c.get("path") == wanted), None)
+        if not cls:
+            raise ToolFailure("No such file. Use the paths listed in dotnet_classes.")
         return ctx.clip_text(cls.get("source") or "", 30_000)
 
     async def call(self, name: str, args: dict[str, Any]) -> tuple[str, bool]:

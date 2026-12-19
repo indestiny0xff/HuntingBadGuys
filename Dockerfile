@@ -4,6 +4,58 @@
 # Tool versions are declared once as build arguments. `python scripts/update_deps.py`
 # bumps them (and the Python lock file) to the latest releases.
 ARG PLAYWRIGHT_VERSION=1.62.0
+ARG DOTNET_VERSION=10.0
+
+# ── .NET reversing tools (built here, only their output reaches the image) ────
+# ILSpy decompiles, de4dot and .NET Reactor Slayer deobfuscate. The two
+# deobfuscators are built from a pinned commit: neither publishes a Linux
+# build of its current code.
+FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS dotnet-tools
+ARG DOTNET_VERSION
+ARG ILSPYCMD_VERSION=11.3.0.10298
+ARG DE4DOT_COMMIT=d46cdf709bccedfd7f51fa49231fc949ad25535e
+ARG NRS_COMMIT=0d0a631124e8871f1e69c68be342db6fa45cf37d
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+RUN dotnet tool install ilspycmd --version "${ILSPYCMD_VERSION}" --tool-path /out/ilspy
+RUN git clone https://github.com/kant2002/de4dot /src/de4dot && cd /src/de4dot && \
+    git checkout -q "${DE4DOT_COMMIT}" && \
+    dotnet publish -c Release -f "net${DOTNET_VERSION}" -o /out/de4dot de4dot && \
+    rm -f /out/de4dot/*.pdb /out/de4dot/*.xml
+# A sample must never be executed. Reactor Slayer normally loads the sample
+# into its own runtime to read values and call its string decrypter; that one
+# step is replaced so it works from the file alone (its stages already handle
+# "could not load with reflection"). The build fails if the line is not found.
+RUN git clone https://github.com/SychicBoy/NETReactorSlayer /src/nrs && cd /src/nrs && \
+    git checkout -q "${NRS_COMMIT}" && \
+    grep -q 'Info.UsesReflection = LoadAssembly();' NETReactorSlayer.Core/Context.cs && \
+    sed -i 's/Info.UsesReflection = LoadAssembly();/Info.UsesReflection = false;/' NETReactorSlayer.Core/Context.cs && \
+    dotnet publish NETReactorSlayer.CLI/NETReactorSlayer.CLI.csproj -v:m -c Release -f net6.0 -r linux-x64 \
+      --self-contained -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishSingleFile=true \
+      -p:CheckEolTargetFramework=false -o /out/nrs && \
+    rm -f /out/nrs/*.pdb
+RUN chmod -R a+rX /out
+
+FROM mcr.microsoft.com/dotnet/runtime:${DOTNET_VERSION} AS dotnet-runtime
+
+# ── pycdc / pycdas (Python bytecode decompiler, no releases: pinned commit) ───
+FROM ubuntu:24.04 AS pycdc
+ARG PYCDC_COMMIT=b4289760970dbc399684f1e155ec6d1ea1cc787e
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git cmake g++ make ca-certificates python3 && \
+    rm -rf /var/lib/apt/lists/* && \
+    git clone https://github.com/zrax/pycdc /src && cd /src && git checkout -q "${PYCDC_COMMIT}" && \
+    cmake -DCMAKE_BUILD_TYPE=Release . && make -j"$(nproc)" pycdc pycdas
+
+# JavaScript deobfuscation: Node with webcrack (MIT). Its isolate module ships
+# prebuilt, so nothing is compiled here.
+FROM node:22-bookworm-slim AS jstools
+ARG WEBCRACK_VERSION=2.16.0
+WORKDIR /opt/jstools
+RUN npm init -y >/dev/null \
+    && npm install --omit=dev --no-audit --no-fund "webcrack@${WEBCRACK_VERSION}" \
+    && npm cache clean --force >/dev/null 2>&1 \
+    && chmod -R a+rX /opt/jstools
 
 FROM mcr.microsoft.com/playwright/python:v${PLAYWRIGHT_VERSION}-noble AS base
 
@@ -11,6 +63,8 @@ ARG RADARE2_VERSION=6.2.4
 ARG JADX_VERSION=1.5.6
 ARG DIE_VERSION=3.21
 ARG TEMURIN_VERSION=17.0.20.1+1
+ARG PYINSTXTRACTOR_VERSION=2026.7.3
+ARG UNCOMPYLE6_VERSION=3.9.3
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -54,8 +108,40 @@ RUN TEMURIN_TAG="jdk-$(echo "${TEMURIN_VERSION}" | sed 's/+/%2B/')" && \
     curl -fsSL "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" -o /tmp/jadx.zip && \
     unzip -q /tmp/jadx.zip -d /opt/jadx && chmod +x /opt/jadx/bin/jadx && rm /tmp/jadx.zip
 
+# ── .NET: ILSpy, de4dot, .NET Reactor Slayer ─────────────────────────────────
+COPY --from=dotnet-runtime /usr/share/dotnet /usr/share/dotnet
+COPY --from=dotnet-tools /out /opt/dotnet-tools
+ENV DOTNET_ROOT=/usr/share/dotnet \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_NOLOGO=1 \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+RUN printf '#!/bin/sh\nexec /opt/dotnet-tools/ilspy/ilspycmd "$@"\n' > /usr/local/bin/ilspycmd && \
+    printf '#!/bin/sh\nexec /opt/dotnet-tools/de4dot/de4dot "$@"\n' > /usr/local/bin/de4dot && \
+    printf '#!/bin/sh\nexec /opt/dotnet-tools/nrs/NETReactorSlayer.CLI "$@"\n' > /usr/local/bin/NETReactorSlayer.CLI && \
+    chmod 755 /usr/local/bin/ilspycmd /usr/local/bin/de4dot /usr/local/bin/NETReactorSlayer.CLI
+
 # ── Python dependencies (locked) ─────────────────────────────────────────────
 COPY --from=ghcr.io/astral-sh/uv:0.10.0 /uv /uvx /bin/
+
+# ── Python reversing: pyinstxtractor-ng, uncompyle6, pycdc ───────────────────
+# Each tool has its own environment (their pinned libraries clash, and they
+# are separate GPL programs that the application only starts). The unpacker
+# runs through pyjail.py, which refuses writes outside its working folder.
+COPY --from=pycdc /src/pycdc /src/pycdas /usr/local/bin/
+COPY docker/pyjail.py /opt/pytools/pyjail.py
+# JavaScript deobfuscation runner (see app/services/jsdeobf_svc.py): started
+# with Node's permission model, the sample only ever reaches a V8 isolate.
+COPY --from=jstools /usr/local/bin/node /usr/local/bin/node
+COPY --from=jstools /opt/jstools /opt/jstools
+COPY docker/jsdeobf.mjs /opt/jstools/jsdeobf.mjs
+RUN UV_PROJECT_ENVIRONMENT= uv venv -q /opt/pytools/unpack && \
+    uv pip install -q --python /opt/pytools/unpack/bin/python "pyinstxtractor-ng==${PYINSTXTRACTOR_VERSION}" && \
+    UV_PROJECT_ENVIRONMENT= uv venv -q /opt/pytools/decompile && \
+    uv pip install -q --python /opt/pytools/decompile/bin/python "uncompyle6==${UNCOMPYLE6_VERSION}" && \
+    printf '#!/bin/sh\nexec /opt/pytools/unpack/bin/python /opt/pytools/pyjail.py "$PWD" pyinstxtractor_ng "$@"\n' > /usr/local/bin/pyinstxtractor-ng && \
+    printf '#!/bin/sh\nexec /opt/pytools/decompile/bin/uncompyle6 "$@"\n' > /usr/local/bin/uncompyle6 && \
+    chmod 755 /usr/local/bin/pyinstxtractor-ng /usr/local/bin/uncompyle6 /usr/local/bin/pycdc /usr/local/bin/pycdas && \
+    chmod -R a+rX /opt/pytools
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \

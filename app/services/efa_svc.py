@@ -16,6 +16,7 @@ import httpx
 
 from ..config import settings
 from ..security import ssrf_request_hook
+from . import dotnet_svc, jsdeobf_svc, office_svc, pyinst_svc
 
 log = logging.getLogger(__name__)
 
@@ -545,6 +546,37 @@ async def analyse(
     except Exception as exc:
         return {"file_type": "fetch_error", "error": str(exc)}
 
+    return await analyse_bytes(data, path, ct, cut)
+
+
+async def analyse_bytes(
+    data: bytes, path: str, content_type: str | None = None, cut: bool = False
+) -> dict[str, Any]:
+    """Static analysis of a file already in memory (a download or an upload)."""
+    result = await _analyse_bytes(data, path, content_type, cut)
+    if not data or cut:
+        return result
+    ext = _ext(path)
+    file_type = result.get("file_type")
+    office = "" if file_type in ("apk", "ipa", "jar") else office_svc.kind(data, ext)
+    if office:
+        result["is_office"] = office
+        result.setdefault("_raw", data)  # the document tools need the whole file
+    elif file_type == "text":
+        head = data[:400_000].decode("utf-8", "replace")
+        script = jsdeobf_svc.kind(head, ext, str(result.get("language") or ""))
+        if script:
+            result["script_kind"] = script
+            if result.get("truncated"):
+                result.setdefault("_raw", data)
+    return result
+
+
+async def _analyse_bytes(
+    data: bytes, path: str, content_type: str | None = None, cut: bool = False
+) -> dict[str, Any]:
+    ext = _ext(path)
+    ct = content_type or ""
     if not data:
         return {"file_type": "empty", "error": "Empty response"}
 
@@ -590,7 +622,22 @@ async def analyse(
     if ext in _OFFICE_EXT:
         return {**base, **_analyse_zip(data, ext)}
 
-    # ── ZIP / JAR ─────────────────────────────────────────────────────────────
+    # ── Java: JAR, WAR, AAR, DEX, class (decompiled with JADX on request) ─────
+    java = _java_kind(data, ext)
+    if java:
+        listing = _analyse_zip(data, ext or ".jar") if data[:2] == b"PK" else {}
+        ascii_s = _strings_ascii(data) if java in ("dex", "class") else []
+        return {
+            **base,
+            **listing,
+            **raw,
+            "file_type": "jar",
+            "java_kind": java,
+            "strings_ascii": ascii_s,
+            "artifacts": _analyse_strings(ascii_s),
+        }
+
+    # ── ZIP ───────────────────────────────────────────────────────────────────
     if ext in _ZIP_EXT or data[:4] == b"PK\x03\x04":
         return {**base, **_analyse_zip(data, ext or ".zip")}
 
@@ -615,6 +662,8 @@ async def analyse(
             "file_type": "pe",
             **raw,
             "pe": _parse_pe(data),
+            "is_dotnet": dotnet_svc.is_dotnet(data),
+            "is_pyinstaller": pyinst_svc.is_pyinstaller(data),
             "strings_ascii": ascii_s,
             "strings_utf16": utf16_s,
             "artifacts": _analyse_strings(ascii_s + utf16_s),
@@ -628,6 +677,7 @@ async def analyse(
             "file_type": "elf",
             **raw,
             "elf": _parse_elf(data),
+            "is_pyinstaller": pyinst_svc.is_pyinstaller(data),
             "strings_ascii": ascii_s,
             "artifacts": _analyse_strings(ascii_s),
         }
@@ -659,6 +709,7 @@ async def analyse(
         **base,
         "file_type": "binary",
         **raw,
+        "is_pyc": pyinst_svc.is_pyc(data),
         "strings_ascii": ascii_s,
         "strings_utf16": utf16_s,
         "artifacts": _analyse_strings(ascii_s + utf16_s),
@@ -868,6 +919,32 @@ def _extract_network_traffic(text: str, ext: str, ct: str) -> dict[str, Any]:
 
     # Cap each list and drop empty categories
     return {k: v[:_NT_MAX] for k, v in nt.items() if v}
+
+
+_JAVA_EXT = {".jar": "jar", ".war": "war", ".ear": "ear", ".aar": "aar"}
+
+
+def _java_kind(data: bytes, ext: str) -> str:
+    """'jar', 'war', 'ear', 'aar', 'dex' or 'class' for a file JADX can
+    decompile; '' otherwise. APK files are handled before this is called."""
+    if data[:4] == b"\xca\xfe\xba\xbe" and len(data) > 8 and data[6:8] != b"\x00\x00":
+        # Java class (a fat Mach-O shares the magic but has a tiny count there).
+        return "class" if int.from_bytes(data[6:8], "big") >= 45 else ""
+    if data[:4] == b"dex\n":
+        return "dex"
+    if data[:2] != b"PK":
+        return ""
+    if ext in _JAVA_EXT:
+        return _JAVA_EXT[ext]
+    try:
+        import zipfile as _zf
+
+        names = _zf.ZipFile(io.BytesIO(data)).namelist()[:4000]
+    except Exception:
+        return ""
+    if "META-INF/MANIFEST.MF" in names and any(n.endswith(".class") for n in names):
+        return "jar"
+    return ""
 
 
 def _looks_apk(data: bytes) -> bool:

@@ -235,16 +235,6 @@
   <li>To run it on a whole case, press the <span class="ui">EFI</span> button on the case in the left column.</li>
 </ol>
 
-<h2 id="efa">Analyse and reverse a file (EFA)</h2>
-<ol>
-  <li>On a domain card press <span class="ui">EFA</span> (or the <span class="ui">EFA</span> button of a case for all its results). Every file found is identified and analysed statically: Android and iOS packages, Windows and Linux executables, PDF, Office documents, scripts.</li>
-  <li>Open the EFA section and a file: type, entropy, hex view, strings, and for executables the disassembly with pseudo-code (radare2 and r2ghidra), Detect-It-Easy signatures, and decompiled Java for Android packages (JADX).</li>
-  <li>Press the arrow button on a file to open its full analysis in its own tab, which leaves more room for the disassembly and the pseudo-code side by side.</li>
-  <li>Press <span class="ui">AI</span> on a file to let the reverse agent walk the functions and report behaviour, configuration and indicators.</li>
-</ol>
-<figure><img src="/docs/img/file.jpg" alt="File analysis in its own tab: disassembly on the left, pseudo-code on the right" loading="lazy"/><figcaption>A file opened in its own tab: disassembly on the left, pseudo-code on the right (sample data).</figcaption></figure>
-<p class="tip"><b>Nothing is executed.</b> Files are only read and disassembled. The largest file downloaded for analysis is set by <code>HUNTER_MAX_BINARY_MB</code> (100 MB by default).</p>
-
 <h2 id="nt">See what a page talks to (NT)</h2>
 <ol>
   <li>On a domain card press <span class="ui">NT</span>, or tick <span class="ui">NT</span> before scanning.</li>
@@ -252,6 +242,85 @@
   <li>Open the NT section: fetch and XHR calls, WebSockets and the other resources the page tried to load, with what it tried to post.</li>
 </ol>
 <p>A page that makes no request gives an empty capture: that is a result, not an error.</p>
+
+<h2 id="browse">Click through a site safely (Browse)</h2>
+<ol>
+  <li>On a result card press <span class="ui">Browse</span>, or open the Screenshot section and press <span class="ui">Browse live</span>. A viewer opens in a new window.</li>
+  <li>The site is opened by the server's sandboxed browser. You see pictures of it: click in the picture, scroll with the wheel, and type after clicking a field.</li>
+  <li>Use <span class="ui">Back</span>, <span class="ui">Forward</span>, <span class="ui">Reload</span> and <span class="ui">Start page</span> to move around. The address bar shows where the remote browser is; the host turns amber when you have left the scanned site.</li>
+  <li><span class="ui">Save picture</span> downloads what is on screen. <span class="ui">End session</span> closes the remote browser.</li>
+</ol>
+<p class="warn"><b>The site sees the visit.</b> It comes from the server's address (or from Tor when the scan used Tor), and everything you type is sent to the site. Never enter a real password or personal data.</p>
+<p class="tip">A session lasts five minutes at most and ends when the viewer is closed. Downloads are blocked and the page cannot reach private addresses. The result keeps the pages visited and the hosts contacted during the last session, never what you typed. The limits are set by the <code>HUNTER_BROWSE_*</code> settings.</p>
+</section>
+
+<section data-group="File analysis">
+<h2 id="efa">Analyse and reverse a file (EFA)</h2>
+<ol>
+  <li>On a domain card press <span class="ui">EFA</span> (or the <span class="ui">EFA</span> button of a case for all its results). Every file found is identified and analysed statically: Android and iOS packages, Windows and Linux executables, PDF, Office documents, scripts.</li>
+  <li>Open the EFA section and a file: type, entropy, hex view, strings, and for executables the disassembly with pseudo-code (radare2 and r2ghidra), Detect-It-Easy signatures (they appear on their own when the file is opened, for every kind of file), and decompiled Java for Android packages (JADX).</li>
+  <li>Press the arrow button on a file to open its full analysis in its own tab, which leaves more room for the disassembly and the pseudo-code side by side.</li>
+  <li>Press <span class="ui">AI</span> on a file to let the reverse agent walk the functions and report behaviour, configuration and indicators.</li>
+</ol>
+<figure><img src="/docs/img/file.jpg" alt="File analysis in its own tab: disassembly on the left, pseudo-code on the right" loading="lazy"/><figcaption>A file opened in its own tab: disassembly on the left, pseudo-code on the right (sample data).</figcaption></figure>
+<h2 id="files">Import and analyse your own files (Files page)</h2>
+<p>The <span class="ui">Files</span> button (top bar, just before <span class="ui">API</span>) opens a workspace for samples you already have: nothing needs to be scanned first. Everything happens on that page: the import, the analysis, the assistant and the history of earlier imports.</p>
+<ol>
+  <li>Drop the sample on the box, or click it to choose a file.</li>
+  <li>For a password-protected zip, check <span class="ui">Archive password</span>: it is filled with <code>infected</code>, the usual password for malware samples. Type another one when needed. Each file in the archive is analysed (25 at most); 7z and RAR must be repacked as zip.</li>
+  <li>Press <span class="ui">Import and analyse</span>. The files appear on the right, in the same file view as a file found on a site: strings, hex, disassembly, and the decompilers and unpackers described below.</li>
+  <li>Use the <span class="ui">AI</span> button of a file to hand it to the reverse agent, or open the <span class="ui">Assistant</span>.</li>
+  <li><span class="ui">Imported files</span>, under the form, lists every earlier import. Click one to bring its analysis back, with everything that was already decompiled; filter the list by name, hash or domain; the cross deletes an import.</li>
+</ol>
+<figure><img src="/docs/img/files.jpg" alt="The Files page: import form and earlier imports on the left, the analysis of the selected import on the right" loading="lazy"/><figcaption>The Files page: the import form and the earlier imports on the left, the selected import on the right (harmless sample data).</figcaption></figure>
+<p><b>Linking an import to a project.</b> Open <span class="ui">Link it to a project</span> before importing:</p>
+<ul>
+  <li><b>Domain it came from.</b> When that domain was scanned, the files join its <span class="ui">File Analysis</span> section in the app, marked <span class="ui">IMPORTED</span>, as an extension of what the scan found. They stay there when the domain is scanned again. When the domain was never scanned, the import is only labelled with it.</li>
+  <li><b>Folder and case.</b> Without a scanned domain, the import becomes a <span class="ui">FILE</span> result of the chosen case and shows in that case in the app and in its graph. Choose <span class="ui">New case...</span> to create the case, in the chosen folder, at the same time.</li>
+</ul>
+<p><b>Filing an import later.</b> Open the import on the Files page: the line above the card has a <span class="ui">Case</span> list (shown as folder / case). Pick a case to move the import into it, or <span class="ui">No case</span> to take it out. An import that joined a scanned domain follows that domain's case.</p>
+<p class="tip">An imported file is never executed and never appears in the public feed. It is private to your account unless you file it in a team case.</p>
+<h2 id="office">Office documents, RTF and VBA / VBS macros</h2>
+<p>Recognised by content, so a renamed file is still caught:</p>
+<ul>
+  <li><b>Word, Excel, PowerPoint, Visio</b>: the old binary formats (<code>.doc</code>, <code>.xls</code>, <code>.ppt</code>) and the newer ones (<code>.docx</code>, <code>.docm</code>, <code>.dotm</code>, <code>.xlsx</code>, <code>.xlsm</code>, <code>.xlsb</code>, <code>.pptx</code>, <code>.pptm</code>).</li>
+  <li><b>RTF</b>, including the objects packed inside it.</li>
+  <li><b>Macro and script text</b>: <code>.vbs</code>, <code>.vba</code>, <code>.bas</code>, <code>.cls</code>, <code>.frm</code>.</li>
+  <li><b>Others</b>: Word 2003 XML, SYLK (<code>.slk</code>), and Outlook messages or installers stored in the old Office container (<code>.msg</code>, <code>.msi</code>).</li>
+</ul>
+<ol>
+  <li>Any of these files shows a <span class="ui">DOC</span> section. Press <span class="ui">Analyse document</span>. For a protected document, type its password first (common default passwords are tried on their own).</li>
+  <li>Read the indicators first (macros, encryption, external links), then the auto-run triggers, the suspicious keywords and the strings decoded from the macros. Each macro can be opened to read its source.</li>
+  <li>Remote templates, DDE links and embedded objects are listed: a <code>.docx</code> has no macro of its own, so the template it downloads is often the whole attack. An embedded file is added to the file list, marked <span class="ui">EMBEDDED</span>, so every other tool can be used on it.</li>
+</ol>
+<p class="tip">The document is parsed by oletools in a separate, restricted process. No macro is run and no link is followed.</p>
+<h2 id="javascript">Obfuscated JavaScript</h2>
+<ol>
+  <li>A script, or a page with inline scripts, shows a <span class="ui">JS</span> section. Press <span class="ui">Deobfuscate</span>.</li>
+  <li>The table says which steps changed the script: packers, webcrack (obfuscator.io, bundles, minified code), constant folding, formatting. <span class="ui">Hidden by the obfuscation</span> lists the addresses that only appear in the cleaned source.</li>
+  <li>Read the cleaned source below; a webpack or browserify bundle is split into its modules.</li>
+</ol>
+<p class="warn"><b>What "sandbox" means here.</b> The script is never run as a program. To put hidden strings back, the deobfuscator may evaluate the obfuscator's own string table and decoder functions inside an isolated V8 instance that has no access to files, the network, the process or the server, with memory and time limits. The view says when it did. An operator can turn this off with <code>HUNTER_JSDEOBF_SANDBOX=false</code>: the work is then purely static and protected string tables stay encoded.</p>
+<h2 id="java">Java files (JAR, WAR, AAR, DEX, class)</h2>
+<ol>
+  <li>A Java archive or class file shows a <span class="ui">JADX</span> section in its analysis, like an APK does. Open it and press <span class="ui">Decompile with JADX</span>.</li>
+  <li>Filter the class list by name and open a class to read its Java source. The reverse agent reads the same classes.</li>
+</ol>
+<h2 id="python">Python programs (PyInstaller)</h2>
+<ol>
+  <li>A program packed with PyInstaller, or a <code>.pyc</code> file, shows a <span class="ui">PY</span> section in its analysis. Open it and press <span class="ui">Unpack + Decompile</span>.</li>
+  <li>The tags give the Python version and the entry-point scripts. The entry scripts and the program's own modules are decompiled; each one is marked <b>source</b>, <b>partial</b> or <b>bytecode only</b>, with the tool that produced it.</li>
+  <li>Bundled libraries are only listed: click one to decompile it. The other embedded files (native libraries, data) are listed with their size.</li>
+</ol>
+<p class="warn"><b>Recent Python versions decompile incompletely.</b> Python 3.8 and older come out almost exactly; from 3.9, and more so from 3.11, some blocks are missing or wrong. Check a partial source against the bytecode and the strings. A program protected with PyArmor is named as such: its code cannot be recovered without running it.</p>
+<h2 id="dotnet">.NET files</h2>
+<ol>
+  <li>A .NET program (EXE or DLL) shows a <span class="ui">.NET</span> section in its analysis. Open it and press <span class="ui">Deobfuscate + Decompile</span>.</li>
+  <li>The obfuscator is detected first. A protected file is cleaned with de4dot, or with .NET Reactor Slayer when it is .NET Reactor, then decompiled to C# with ILSpy. The tags show the assembly, the obfuscator found and the tool that cleaned it.</li>
+  <li>Read the C# file by file, filter by name, and check the references and resources. The reverse agent reads the same sources when you press <span class="ui">AI</span>.</li>
+</ol>
+<p class="warn"><b>Cleaning is static.</b> The file is never run, so strings that only its own code can decrypt stay encrypted, and some protections come out only partly cleaned. The deobfuscation log says what was done.</p>
+<p class="tip"><b>Nothing is executed.</b> Files are only read and disassembled. The largest file downloaded for analysis is set by <code>HUNTER_MAX_BINARY_MB</code> (100 MB by default).</p>
 </section>
 
 <section data-group="Finding things">

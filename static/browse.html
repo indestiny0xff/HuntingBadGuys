@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Live browse - {{APP_NAME}}</title>
+  <meta name="robots" content="noindex"/>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root{
+      --bg:#03050a;--surf:#080c18;--surf-s:#080c18;--surf2:#0d1224;--surf3:#111829;
+      --border:#18243a;--border2:#1e2f4a;
+      --text:#e4ecf8;--muted:#445569;--dim:#6882a4;
+      --accent:#7c3aed;--accent-g:linear-gradient(135deg,#7c3aed,#6d28d9);
+      --cyan:#06b6d4;--green:#10b981;--amber:#f59e0b;--red:#ef4444;
+      --font:'Inter',system-ui,sans-serif;
+      --mono:'JetBrains Mono','Fira Code',ui-monospace,monospace}
+    *{box-sizing:border-box}
+    html{font-size:14px;height:100%}
+    body{margin:0;height:100%;display:flex;flex-direction:column;font-family:var(--font);background:var(--bg);color:var(--text)}
+    .bar{display:flex;align-items:center;gap:.45rem;padding:.5rem .8rem;border-bottom:1px solid var(--border);background:var(--surf);flex-wrap:wrap}
+    .btn{display:inline-flex;align-items:center;gap:.3rem;padding:.34rem .7rem;border:1px solid var(--border);border-radius:6px;background:var(--surf2);color:var(--dim);cursor:pointer;font-size:.74rem;font-family:inherit;text-decoration:none;transition:all .15s;white-space:nowrap}
+    .btn:hover:not(:disabled){border-color:var(--border2);color:var(--text)}
+    .btn:disabled{opacity:.45;cursor:default}
+    .btn-end{color:var(--red);border-color:color-mix(in srgb,var(--red) 35%,var(--border))}
+    .addr{flex:1;min-width:220px;display:flex;align-items:center;gap:.5rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);padding:.34rem .65rem;font-family:var(--mono);font-size:.74rem;overflow:hidden}
+    .addr .host{color:var(--text);font-weight:700;white-space:nowrap}
+    .addr .host.off{color:var(--amber)}
+    .addr .url{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .pill{font-size:.68rem;border:1px solid var(--border);border-radius:20px;padding:.18rem .6rem;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+    .pill.warn{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,var(--border))}
+    .note{display:flex;gap:.6rem;align-items:center;padding:.35rem .8rem;font-size:.7rem;color:var(--dim);border-bottom:1px solid var(--border);background:var(--surf-s);flex-wrap:wrap}
+    .note strong{color:var(--amber);font-weight:600}
+    .stage{flex:1;min-height:0;display:flex;align-items:flex-start;justify-content:center;padding:.8rem;overflow:hidden;outline:none}
+    .screen{position:relative;border:1px solid var(--border2);border-radius:8px;overflow:hidden;background:#fff;line-height:0;max-width:100%;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+    .stage:focus-within .screen,.stage:focus .screen{border-color:var(--accent)}
+    .screen img{display:block;height:auto;user-select:none;-webkit-user-drag:none;cursor:default}
+    .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.7rem;background:color-mix(in srgb,var(--bg) 92%,transparent);color:var(--text);line-height:1.5;font-size:.85rem;text-align:center;padding:1.5rem}
+    .msg small{color:var(--dim);font-size:.74rem;max-width:520px}
+    .msg[hidden]{display:none}
+    .foot{display:flex;gap:1rem;padding:.35rem .8rem;border-top:1px solid var(--border);font-size:.68rem;color:var(--dim);flex-wrap:wrap}
+    .foot b{color:var(--text);font-weight:600}
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <button class="btn" id="b-back" title="Previous page" disabled>Back</button>
+    <button class="btn" id="b-fwd" title="Next page" disabled>Forward</button>
+    <button class="btn" id="b-reload" title="Load the page again" disabled>Reload</button>
+    <button class="btn" id="b-home" title="Return to the scanned address" disabled>Start page</button>
+    <div class="addr" title="Address shown by the remote browser">
+      <span class="host" id="host">-</span><span class="url" id="url"></span>
+    </div>
+    <span class="pill" id="timer" title="Time left in this session">--:--</span>
+    <button class="btn" id="b-save" title="Download the current picture" disabled>Save picture</button>
+    <button class="btn btn-end" id="b-end" disabled>End session</button>
+  </div>
+  <div class="note">
+    <span>The page runs on the server, not on this computer: you see pictures of it.</span>
+    <span><strong>The site sees the visit</strong> and everything you type into it. Never enter real passwords or personal data.</span>
+  </div>
+  <div class="stage" id="stage" tabindex="0">
+    <div class="screen" id="screen">
+      <img id="view" alt="Remote page" width="1280" height="800" draggable="false"
+           src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="/>
+      <div class="msg" id="msg"><div id="msg-t">Opening the remote browser...</div><small id="msg-s"></small></div>
+    </div>
+  </div>
+  <div class="foot">
+    <span>Target <b id="f-target">-</b></span>
+    <span>Hosts contacted <b id="f-hosts">0</b></span>
+    <span>Requests blocked <b id="f-blocked">0</b></span>
+    <span id="f-tor" hidden>Through Tor</span>
+    <span style="margin-left:auto">Click the page, then type. Downloads are blocked.</span>
+  </div>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const view=$('view'),stage=$('stage'),msg=$('msg');
+  const resultId=new URLSearchParams(location.search).get('result')||'';
+  let sid='',W=1280,H=800,target='',hash='',live=false,queue=[],flushing=false,timer=null,remaining=0,lastTick=0;
+
+  // The picture always fits the window, so the whole remote page is visible.
+  function fit(){
+    const b=stage.getBoundingClientRect();
+    const k=Math.min((b.width-24)/W,(b.height-24)/H,1.5);
+    view.style.width=Math.max(200,Math.floor(W*k))+'px';
+  }
+  window.addEventListener('resize',fit);
+  function show(title,sub){$('msg-t').textContent=title;$('msg-s').textContent=sub||'';msg.hidden=false}
+  function setLive(on){
+    live=on;
+    for(const id of ['b-back','b-fwd','b-reload','b-home','b-save','b-end'])$(id).disabled=!on;
+  }
+  function clock(s){const m=Math.floor(s/60),r=s%60;return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
+  function ended(reason){
+    if(!live&&!sid)return;
+    setLive(false);sid='';clearTimeout(timer);
+    $('b-save').disabled=!hash;
+    show('Session ended',reason||'Close this window, or press Browse on the result to start again.');
+  }
+
+  async function api(path,opts){
+    const r=await fetch(path,Object.assign({credentials:'same-origin'},opts||{}));
+    if(r.status===401){location.href='/login';throw new Error('signed out')}
+    return r;
+  }
+
+  async function start(){
+    if(!/^[A-Za-z0-9_-]{1,80}$/.test(resultId)){show('No result selected','Open this page with the Browse button of a result.');return}
+    try{
+      const me=await fetch('/auth/me');if(!me.ok){location.href='/login';return}
+      const r=await api('/results/'+encodeURIComponent(resultId)+'/browse',{method:'POST'});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){show('Could not start',d.detail||('Error '+r.status));return}
+      sid=d.session;W=d.width;H=d.height;target=d.target||'';remaining=d.max_seconds;
+      view.width=W;view.height=H;fit();
+      $('f-target').textContent=target;$('f-tor').hidden=!d.via_tor;
+      document.title='Live browse: '+target;
+      show('Loading '+target+'...','');
+      setLive(true);stage.focus();tick();
+    }catch(e){show('Could not start',String(e.message||e))}
+  }
+
+  async function tick(){
+    if(!sid)return;
+    const mine=sid;let delay=320;
+    try{
+      const r=await api('/browse/'+mine+'/frame?h='+hash);
+      if(r.status===404){ended('The session reached its time limit or was idle for too long.');return}
+      if(r.ok){
+        const d=await r.json();
+        if(mine!==sid)return;
+        if(d.changed&&d.frame){hash=d.hash;view.src='data:image/jpeg;base64,'+d.frame;msg.hidden=true;delay=110}
+        else if(d.hash&&msg.hidden===false&&hash)msg.hidden=true;
+        const host=d.host||'';
+        $('host').textContent=host||'-';
+        $('host').classList.toggle('off',!!host&&!!target&&host!==target&&!host.endsWith('.'+target));
+        $('url').textContent=d.url?d.url.replace(/^https?:\/\/[^/]+/,''):'';
+        $('f-hosts').textContent=d.hosts;$('f-blocked').textContent=d.blocked;
+        remaining=d.remaining;$('timer').textContent=clock(remaining);
+        $('timer').classList.toggle('warn',remaining<=30);
+        if(remaining<=0){ended('The session reached its time limit.');return}
+      }
+    }catch(e){delay=1000}
+    lastTick=Date.now();
+    timer=setTimeout(tick,delay);
+  }
+  function soon(){if(!sid)return;clearTimeout(timer);timer=setTimeout(tick,60)}
+
+  function send(ev){
+    if(!live)return;
+    // Only the latest pointer position matters.
+    if(ev.t==='move'&&queue.length&&queue[queue.length-1].t==='move')queue.pop();
+    queue.push(ev);
+    if(!flushing)setTimeout(flush,ev.t==='move'?90:15);
+    flushing=true;
+  }
+  async function flush(){
+    const batch=queue.splice(0,40);
+    if(!batch.length||!sid){flushing=false;return}
+    try{
+      const r=await api('/browse/'+sid+'/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({events:batch})});
+      if(r.status===404){flushing=false;ended('The session reached its time limit or was idle for too long.');return}
+    }catch(e){}
+    soon();
+    if(queue.length)setTimeout(flush,15);else flushing=false;
+  }
+
+  function point(e){
+    const b=view.getBoundingClientRect();
+    return{x:Math.round((e.clientX-b.left)*W/b.width),y:Math.round((e.clientY-b.top)*H/b.height)};
+  }
+  const BTN=['left','middle','right'];
+  view.addEventListener('mousedown',e=>{e.preventDefault();stage.focus()});
+  view.addEventListener('click',e=>{const p=point(e);send({t:'click',x:p.x,y:p.y,b:'left'})});
+  view.addEventListener('dblclick',e=>{const p=point(e);send({t:'dblclick',x:p.x,y:p.y,b:'left'})});
+  view.addEventListener('auxclick',e=>{e.preventDefault();const p=point(e);send({t:'click',x:p.x,y:p.y,b:BTN[e.button]||'left'})});
+  view.addEventListener('contextmenu',e=>e.preventDefault());
+  view.addEventListener('mousemove',e=>{const p=point(e);send({t:'move',x:p.x,y:p.y})});
+  view.addEventListener('wheel',e=>{
+    e.preventDefault();const p=point(e);const k=e.deltaMode===1?32:1;
+    send({t:'wheel',x:p.x,y:p.y,dx:Math.round(e.deltaX*k),dy:Math.round(e.deltaY*k)});
+  },{passive:false});
+
+  const NAMED=new Set(['Enter','Tab','Backspace','Delete','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown']);
+  stage.addEventListener('keydown',e=>{
+    if(!live||e.metaKey)return;
+    const k=e.key;
+    if(e.ctrlKey||e.altKey){
+      if(e.ctrlKey&&/^[vV]$/.test(k))return;            // handled by the paste event
+      if(/^[a-zA-Z0-9]$/.test(k)){e.preventDefault();send({t:'key',k:(e.ctrlKey?'Control+':'Alt+')+k.toLowerCase()})}
+      return;
+    }
+    if(NAMED.has(k)){e.preventDefault();send({t:'key',k:(e.shiftKey?'Shift+':'')+k});return}
+    if(/^F([1-9]|1[0-2])$/.test(k))return;               // keep the local browser's own keys
+    if(k.length===1||[...k].length===1){e.preventDefault();send({t:'text',s:k})}
+  });
+  stage.addEventListener('paste',e=>{
+    if(!live)return;e.preventDefault();
+    const text=(e.clipboardData&&e.clipboardData.getData('text')||'').slice(0,200);
+    if(text)send({t:'text',s:text});
+  });
+
+  $('b-back').onclick=()=>{send({t:'back'});stage.focus()};
+  $('b-fwd').onclick=()=>{send({t:'forward'});stage.focus()};
+  $('b-reload').onclick=()=>{send({t:'reload'});stage.focus()};
+  $('b-home').onclick=()=>{send({t:'home'});stage.focus()};
+  $('b-save').onclick=()=>{
+    if(!view.src.startsWith('data:image/jpeg'))return;
+    const a=document.createElement('a');
+    const stamp=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+    a.href=view.src;a.download=(target||'page').replace(/[^A-Za-z0-9._-]/g,'_')+'-'+stamp+'.jpg';
+    document.body.appendChild(a);a.click();a.remove();
+  };
+  $('b-end').onclick=async()=>{
+    const mine=sid;if(!mine)return;
+    ended('You ended the session.');
+    try{await api('/browse/'+mine+'/close',{method:'POST'})}catch(e){}
+  };
+  window.addEventListener('pagehide',()=>{if(sid)navigator.sendBeacon('/browse/'+sid+'/close')});
+
+  // Local countdown between two pictures.
+  setInterval(()=>{if(live&&remaining>0&&Date.now()-lastTick>900){remaining--;$('timer').textContent=clock(remaining)}},1000);
+
+  fit();
+  start();
+})();
+</script>
+</body>
+</html>

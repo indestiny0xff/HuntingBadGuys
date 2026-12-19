@@ -222,6 +222,41 @@
     }
 
     /* ── Layout ── */
+    /* ── Files workspace (/files) ── */
+    body.files-mode aside > :not(#files-panel) { display: none !important }
+    body.files-mode #files-panel { display: block !important }
+    body.files-mode aside { width: 330px }
+    body.files-mode .query-bar, body.files-mode #store-count-hdr { display: none !important }
+    body.files-mode .card-head .card-actions { display: none }
+    body.files-mode #btn-files { border-color: var(--accent); color: var(--text) }
+    #files-panel select { width: 100%; padding: .4rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: .74rem; font-family: inherit }
+    .fi-drop { border: 1.5px dashed var(--border2, var(--border)); border-radius: 9px; padding: 1rem .7rem; text-align: center; cursor: pointer; background: var(--bg); transition: border-color .15s, background .15s }
+    .fi-drop:hover, .fi-drop.over, .fi-drop:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); outline: none }
+    .fi-drop b { display: block; font-size: .8rem; margin-bottom: .1rem }
+    .fi-drop span { font-size: .68rem; color: var(--dim) }
+    .fi-picked { font-family: var(--mono); font-size: .7rem; word-break: break-all }
+    .fi-label { display: block; font-size: .66rem; font-weight: 600; color: var(--dim); margin: .6rem 0 .25rem }
+    .fi-hint { font-size: .64rem; color: var(--dim); margin-top: .25rem; line-height: 1.45 }
+    .fi-link { margin-top: .6rem; border-top: 1px solid var(--border); padding-top: .5rem }
+    .fi-link summary { font-size: .7rem; font-weight: 600; color: var(--dim); cursor: pointer; user-select: none }
+    .fi-link summary:hover { color: var(--text) }
+    .fi-status { font-size: .7rem; margin-top: .5rem; min-height: 1.1em; color: var(--dim) }
+    .fi-status.err { color: var(--red) } .fi-status.ok { color: var(--green) }
+    .fi-item { border: 1px solid var(--border); border-radius: 8px; padding: .45rem .55rem; margin-bottom: .35rem; cursor: pointer; background: var(--bg); transition: border-color .15s }
+    .fi-item:hover { border-color: var(--border2, var(--muted)) }
+    .fi-item.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg)) }
+    .fi-item-top { display: flex; align-items: center; gap: .35rem }
+    .fi-name { font-family: var(--mono); font-size: .7rem; font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .fi-meta { font-size: .6rem; color: var(--dim); margin-top: .15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .fi-tags { display: flex; flex-wrap: wrap; gap: .2rem; margin-top: .25rem }
+    .fi-tag { font-size: .55rem; border: 1px solid var(--border); border-radius: 20px; padding: 0 .35rem; color: var(--dim); white-space: nowrap }
+    .fi-tag.tool { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, var(--border)) }
+    .fi-tag.dom { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 40%, var(--border)) }
+    .fi-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: .62rem; padding: .1rem .25rem; border-radius: 4px; flex-shrink: 0 }
+    .fi-del:hover, .fi-del.sure { color: var(--red) }
+    .fi-banner { border: 1px solid var(--border); border-radius: 9px; background: var(--surf); padding: .6rem .8rem; margin-bottom: .7rem; font-size: .74rem; color: var(--dim); display: flex; gap: .6rem; align-items: center; flex-wrap: wrap }
+    .fi-banner b { color: var(--text); font-family: var(--mono) }
+
     .layout {
       display: flex;
       flex: 1;
@@ -933,6 +968,8 @@
     }
 
     /* Screenshot */
+    .ss-tools { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; font-size: .68rem; color: var(--muted) }
+    .ss-tools .btn { color: var(--green) }
     .ss-wrap {
       cursor: zoom-in
     }
@@ -2050,6 +2087,7 @@
         <span class="uc-av"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
         <strong id="user-chip-name"></strong>
         <button class="btn btn-sm" id="btn-teams" onclick="HBGIAM.openTeams()" title="Your teams, their members and your role in each" style="display:none">Teams</button>
+        <a href="/files" class="btn btn-sm" id="btn-files" style="text-decoration:none" title="Import a file and analyse it statically: decompilers, unpackers and the reverse agent"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:12px;height:12px;margin-right:.25rem;vertical-align:-1px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6"/><path d="m9 15 3-3 3 3"/></svg>Files</a>
         <button class="btn btn-sm" onclick="toggleApiPanel()" title="Manage your API keys">API</button>
         <button class="btn btn-sm" onclick="doLogout()">Logout</button>
       </div>
@@ -2064,6 +2102,37 @@
 
     <!-- ── Sidebar ── -->
     <aside>
+
+      <!-- Files workspace (shown on /files instead of the scan panels) -->
+      <div class="panel" id="files-panel" style="display:none">
+        <div class="panel-title"><span>Import a file</span><a class="btn btn-sm" href="/app" style="margin-left:auto;text-decoration:none;font-size:.6rem" title="Back to scanning">App</a></div>
+        <form id="fi-form">
+          <div class="fi-drop" id="fi-drop" tabindex="0" role="button" aria-label="Choose a file to import">
+            <div id="fi-drop-empty"><b>Drop a file here</b><span>or click to choose one</span></div>
+            <div id="fi-drop-picked" class="fi-picked" hidden></div>
+          </div>
+          <input type="file" id="fi-file" hidden/>
+          <label class="fi-label" for="fi-password">Archive password</label>
+          <input type="text" id="fi-password" value="infected" autocomplete="off" spellcheck="false" maxlength="200"/>
+          <details class="fi-link" id="fi-link">
+            <summary>Link it to a project (optional)</summary>
+            <label class="fi-label" for="fi-domain">Domain it came from</label>
+            <input type="text" id="fi-domain" placeholder="example.com" autocomplete="off" spellcheck="false" maxlength="300"/>
+            <div class="fi-hint">When that domain was scanned, the file joins its File Analysis.</div>
+            <label class="fi-label" for="fi-folder">Folder</label>
+            <select id="fi-folder"><option value="">Any folder</option></select>
+            <label class="fi-label" for="fi-case">Case</label>
+            <select id="fi-case"><option value="">No case</option></select>
+            <input type="text" id="fi-new-case" placeholder="Name of the new case" maxlength="120" style="margin-top:.35rem" hidden/>
+          </details>
+          <button class="btn btn-accent" id="fi-go" type="submit" disabled style="width:100%;justify-content:center;margin-top:.7rem">Import and analyse</button>
+          <div class="fi-status" id="fi-status" role="status"></div>
+        </form>
+        <div class="fi-hint" style="margin-top:.5rem">Nothing is executed. Imports are private and never reach the public feed. Zip archives are opened (25 files at most); 7z and RAR are not supported.</div>
+        <div class="panel-title" style="margin-top:1rem"><span>Imported files</span><span id="fi-count" style="margin-left:auto;font-weight:500;letter-spacing:0;text-transform:none"></span></div>
+        <input type="text" id="fi-filter" placeholder="Filter by name, hash or domain" autocomplete="off" style="margin-bottom:.4rem"/>
+        <div id="fi-list"></div>
+      </div>
 
       <!-- Folder + Case panel -->
       <div class="panel" id="cases-panel">
@@ -2624,7 +2693,7 @@
         const resp = await fetch('/query', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: 'kind == "domain" OR kind == "ip"', case_id: activeCaseId }),
+          body: JSON.stringify({ query: 'kind == "domain" OR kind == "ip" OR kind == "file"', case_id: activeCaseId }),
         });
         if (!resp.ok) return;
         currentResults = await resp.json();
@@ -2972,7 +3041,7 @@
         const qresp = await fetch('/query', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: `kind == "domain" OR kind == "ip"`, ids: [id] }),
+          body: JSON.stringify({ query: `kind == "domain" OR kind == "ip" OR kind == "file"`, ids: [id] }),
         });
         if (!qresp.ok) return;
         const data = await qresp.json();
@@ -3256,7 +3325,7 @@
       head.className = 'card-head';
       const sc = r.final_status;
       head.innerHTML = `
-    <span class="badge ${r.kind === 'ip' ? 'b-ip' : 'b-domain'}">${r.kind.toUpperCase()}</span>
+    <span class="badge ${r.kind === 'ip' ? 'b-ip' : 'b-domain'}">${esc(String(r.kind || '').toUpperCase())}</span>
     <div class="card-head-info">
       <div class="card-target">${esc(r.target)}</div>
       ${r.resolved_from ? `<div class="card-sub">resolved from ${esc(r.resolved_from)}</div>` : ''}
@@ -3269,6 +3338,7 @@
       ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm efi-btn" title="Extract IOCs (EFI)" style="color:var(--cyan);font-size:.62rem">EFI</button>` : ''}
       ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm efa-btn" title="Analyse files (EFA)" style="color:var(--purple);font-size:.62rem">EFA</button>` : ''}
       ${r._id && r.kind === 'domain' ? `<button class="btn btn-sm nt-btn" title="Capture network traffic (NT): loads the page in a sandboxed browser and records its requests" style="color:var(--blue);font-size:.62rem">NT</button>` : ''}
+      ${r._id && r.kind !== 'file' ? `<button class="btn btn-sm browse-btn" title="Browse this site live in the server's sandboxed browser" style="color:var(--green);font-size:.62rem">Browse</button>` : ''}
       ${r._id ? `<button class="btn btn-sm priv-btn" title="${r.is_private ? 'Mark public (currently private)' : 'Mark private'}" style="color:${r.is_private ? 'var(--amber)' : 'var(--muted)'}">${r.is_private ? '&#128274;' : '&#128275;'}</button>` : ''}
       <button class="btn btn-sm export-btn" title="Export JSON">&#8595;</button>
       <button class="btn btn-sm stix-btn" title="Export STIX 2.1 (MISP / OpenCTI)" style="color:#f97316;font-size:.6rem">STIX</button>
@@ -3292,6 +3362,8 @@
       if (efaBtn) efaBtn.addEventListener('click', e => { e.stopPropagation(); triggerEFA(r, card); });
       const ntBtn = head.querySelector('.nt-btn');
       if (ntBtn) ntBtn.addEventListener('click', e => { e.stopPropagation(); triggerNT(r, card); });
+      const browseBtn = head.querySelector('.browse-btn');
+      if (browseBtn) browseBtn.addEventListener('click', e => { e.stopPropagation(); openBrowse(r._id); });
 
       card.appendChild(head);
 
@@ -3299,7 +3371,10 @@
       const secs = document.createElement('div');
       secs.className = 'sections';
 
-      if (r.kind === 'domain') {
+      if (r.kind === 'file') {
+        // An imported sample: only its file analysis.
+        if (r.efa?.length) appendEFASection(secs, r);
+      } else if (r.kind === 'domain') {
         appendSection(secs, 'DNS', dnsIcon(), dnsSummary(r.dns), renderDNS(r.dns));
         if (r.geo_ips?.length) appendSection(secs, 'Geo IP', geoIcon(), geoIpsSummary(r.geo_ips), renderGeoIps(r.geo_ips));
         if (r.whois) appendSection(secs, 'WHOIS', whoisIcon(), whoisSummary(r.whois), renderWHOIS(r.whois));
@@ -3323,6 +3398,205 @@
       return card;
     }
 
+    // ── Files workspace: /files is this page with the import panel as sidebar ──
+    const FILES_MODE = location.pathname === '/files';
+    if (FILES_MODE) document.body.classList.add('files-mode');
+    let _fiItems = [], _fiCases = [], _fiPicked = null, _fiBusy = false, _fiSel = null;
+
+    function _fiStatus(text, cls) { const s = document.getElementById('fi-status'); s.textContent = text || ''; s.className = 'fi-status' + (cls ? ' ' + cls : ''); }
+    function _fiPick(f) {
+      _fiPicked = f || null;
+      document.getElementById('fi-drop-empty').hidden = !!_fiPicked;
+      const p = document.getElementById('fi-drop-picked'); p.hidden = !_fiPicked;
+      if (_fiPicked) p.textContent = _fiPicked.name + '  (' + fmtSize(_fiPicked.size) + ')';
+      document.getElementById('fi-go').disabled = !_fiPicked || _fiBusy;
+      _fiStatus('');
+    }
+    function _fiFillCases() {
+      const sel = document.getElementById('fi-case'), folder = document.getElementById('fi-folder').value, keep = sel.value;
+      sel.innerHTML = '<option value="">No case</option>';
+      for (const c of _fiCases) {
+        if (folder && c.folder_id !== folder) continue;
+        const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o);
+      }
+      const n = document.createElement('option'); n.value = '__new'; n.textContent = 'New case...'; sel.appendChild(n);
+      if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+      document.getElementById('fi-new-case').hidden = sel.value !== '__new';
+    }
+    function _fiEmpty(text) {
+      document.getElementById('results').innerHTML = `<div class="empty-state"><div class="es-title" style="font-weight:700;margin-bottom:.3rem">Files</div><div style="color:var(--dim);font-size:.8rem;max-width:520px;margin:0 auto">${text}</div></div>`;
+    }
+
+    async function filesLoad() {
+      try { const r = await fetch('/files/list'); _fiItems = r.ok ? await r.json() : []; } catch (e) { _fiItems = []; }
+      filesRenderList();
+    }
+    function filesRenderList() {
+      const q = (document.getElementById('fi-filter').value || '').trim().toLowerCase();
+      const caseName = id => { const c = _fiCases.find(x => x.id === id); return c ? c.name : ''; };
+      const shown = _fiItems.filter(it => !q || [it.target, it.domain, caseName(it.case_id), ...(it.files || []).flatMap(f => [f.path, f.sha256])].some(v => String(v || '').toLowerCase().includes(q)));
+      document.getElementById('fi-count').textContent = _fiItems.length ? (q ? shown.length + ' of ' + _fiItems.length : String(_fiItems.length)) : '';
+      const list = document.getElementById('fi-list');
+      if (!_fiItems.length) { list.innerHTML = '<div class="fi-hint">No file imported yet.</div>'; return; }
+      list.innerHTML = shown.map(it => {
+        const tags = [...new Set((it.files || []).flatMap(f => f.tags || []))];
+        const n = (it.files || []).length;
+        const when = it.scanned_at ? new Date(it.scanned_at).toLocaleString() : '';
+        return `<div class="fi-item${it.import_id === _fiSel ? ' sel' : ''}" data-imp="${esc(it.import_id)}" tabindex="0" role="button">
+          <div class="fi-item-top"><span class="fi-name" title="${esc(it.target)}">${esc(it.target)}</span><button class="fi-del" data-del="${esc(it.import_id)}" title="Delete this import" aria-label="Delete this import">&#10005;</button></div>
+          <div class="fi-meta">${esc(when)} &middot; ${n} file${n === 1 ? '' : 's'}${caseName(it.case_id) ? ' &middot; ' + esc(caseName(it.case_id)) : ''}</div>
+          <div class="fi-tags">${it.domain ? `<span class="fi-tag dom" title="${it.attached ? 'Part of the File Analysis of this scanned domain' : 'Linked to this domain (not scanned)'}">${esc(it.domain)}</span>` : ''}${tags.map(t => `<span class="fi-tag tool">${esc(t)}</span>`).join('')}</div>
+        </div>`;
+      }).join('') || '<div class="fi-hint">Nothing matches the filter.</div>';
+    }
+
+    // Show one import in the main area: its files, with every tool and the assistant.
+    async function filesOpen(importId) {
+      const it = _fiItems.find(x => x.import_id === importId);
+      if (!it) return;
+      _fiSel = importId;
+      history.replaceState(null, '', '/files?import=' + encodeURIComponent(importId));
+      filesRenderList();
+      try {
+        const resp = await fetch('/feed/results/' + encodeURIComponent(it.result_id));
+        if (!resp.ok) throw new Error();
+        const r = await resp.json();
+        // Only the files of this import, shown as a file card even when they
+        // live inside a scanned domain's result.
+        const view = { ...r, kind: 'file', target: it.target, efa: (r.efa || []).filter(e => e.uploaded && String(e.import_id || r._id) === importId) };
+        currentResults = [view];
+        showResults(currentResults);
+        const main = document.getElementById('results');
+        const caseObj = _fiCases.find(x => x.id === it.case_id);
+        const banner = document.createElement('div');
+        banner.className = 'fi-banner';
+        banner.innerHTML = `<span>Imported <b>${esc(it.target)}</b></span>`
+          + (it.attached ? `<span>Part of the File Analysis of <b>${esc(it.domain)}</b> <a href="/app?open=${encodeURIComponent(it.result_id)}" style="color:var(--accent)">open the domain</a></span>` : (it.domain ? `<span>Linked to <b>${esc(it.domain)}</b> (not scanned yet)</span>` : ''))
+          + (it.attached
+            ? (caseObj ? `<span>Case <b>${esc(caseObj.name)}</b></span>` : '')
+            : `<label style="margin-left:auto;display:flex;align-items:center;gap:.4rem">Case <select id="fi-move" style="width:auto;min-width:170px;padding:.25rem .4rem;font-size:.72rem" title="File this import in a case, or take it out"></select></label>`);
+        main.prepend(banner);
+        const move = document.getElementById('fi-move');
+        if (move) {
+          // Cases are listed under their folder; the import can be moved at any time.
+          const folders = await fetch('/folders').then(x => x.ok ? x.json() : []).catch(() => []);
+          const fname = id => (folders.find(f => f.id === id) || {}).name;
+          move.innerHTML = '<option value="">No case</option>' + _fiCases.map(c => `<option value="${esc(c.id)}">${esc((fname(c.folder_id) ? fname(c.folder_id) + ' / ' : '') + c.name)}</option>`).join('');
+          move.value = it.case_id || '';
+          move.addEventListener('change', async () => {
+            const resp = await fetch('/store/' + encodeURIComponent(it.result_id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ case_id: move.value || null }) });
+            if (!resp.ok) { showToast('Could not move this import', 3000); move.value = it.case_id || ''; return; }
+            it.case_id = move.value || null;
+            filesRenderList();
+            showToast(move.value ? 'Import filed in the case' : 'Import taken out of its case', 2500);
+          });
+        }
+        const card = main.querySelector('.card');
+        if (!card) return;
+        card.classList.add('open');
+        const efa = [...card.querySelectorAll('details')].find(x => (x.querySelector('.sum-label')?.textContent || '') === 'File Analysis');
+        if (efa) {
+          efa.open = true;
+          if (view.efa.length === 1) { const first = efa.querySelector('[onclick*="toggleEFABlock"]'); if (first) first.click(); }
+        }
+      } catch (e) { _fiEmpty('This import could not be opened.'); }
+    }
+
+    async function filesInit() {
+      const $ = id => document.getElementById(id);
+      const drop = $('fi-drop'), input = $('fi-file');
+      drop.addEventListener('click', () => input.click());
+      drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+      input.addEventListener('change', () => _fiPick(input.files[0]));
+      for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); });
+      for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); });
+      drop.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) _fiPick(f); });
+      // A file dropped beside the box must not make the browser open it.
+      for (const ev of ['dragover', 'drop']) window.addEventListener(ev, e => e.preventDefault());
+      $('fi-folder').addEventListener('change', _fiFillCases);
+      $('fi-case').addEventListener('change', () => { $('fi-new-case').hidden = $('fi-case').value !== '__new'; if (!$('fi-new-case').hidden) $('fi-new-case').focus(); });
+      $('fi-filter').addEventListener('input', filesRenderList);
+      $('fi-list').addEventListener('click', async e => {
+        const del = e.target.closest('[data-del]');
+        if (del) {
+          e.stopPropagation();
+          if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Delete?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('sure'); del.innerHTML = '&#10005;'; } }, 3500); return; }
+          const id = del.dataset.del;
+          try { const r = await fetch('/files/' + encodeURIComponent(id), { method: 'DELETE' }); if (!r.ok) throw new Error(); } catch (err) { showToast('Could not delete this import', 3000); return; }
+          if (_fiSel === id) { _fiSel = null; history.replaceState(null, '', '/files'); _fiEmpty('Choose an import on the left, or import a new file.'); }
+          await filesLoad();
+          return;
+        }
+        const item = e.target.closest('[data-imp]');
+        if (item) filesOpen(item.dataset.imp);
+      });
+      $('fi-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.imp) filesOpen(e.target.dataset.imp); });
+      $('fi-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!_fiPicked || _fiBusy) return;
+        const body = new FormData();
+        body.append('file', _fiPicked, _fiPicked.name);
+        body.append('password', $('fi-password').value);
+        const cv = $('fi-case').value;
+        if (cv === '__new') {
+          const name = $('fi-new-case').value.trim();
+          if (!name) { _fiStatus('Give the new case a name.', 'err'); $('fi-link').open = true; $('fi-new-case').focus(); return; }
+          body.append('new_case', name); body.append('folder_id', $('fi-folder').value);
+        } else body.append('case_id', cv);
+        body.append('domain', $('fi-domain').value.trim());
+        _fiBusy = true; $('fi-go').disabled = true; _fiStatus('Uploading and analysing... large files take a while.');
+        try {
+          const r = await fetch('/files/upload', { method: 'POST', body });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.detail || ('Error ' + r.status));
+          _fiStatus(d.files + (d.files === 1 ? ' file' : ' files') + ' analysed' + (d.attached ? ', added to the File Analysis of ' + d.related_domain : '') + '.', 'ok');
+          input.value = ''; _fiPick(null);
+          if (cv === '__new') await _fiLoadCases();
+          await filesLoad();
+          filesOpen(d.import_id);
+        } catch (err) { _fiStatus(String(err.message || err), 'err'); }
+        finally { _fiBusy = false; $('fi-go').disabled = !_fiPicked; }
+      });
+      await _fiLoadCases();
+      try {
+        const r = await fetch('/folders');
+        if (r.ok) for (const f of await r.json()) { const o = document.createElement('option'); o.value = f.id; o.textContent = f.name; $('fi-folder').appendChild(o); }
+      } catch (e) {}
+      await filesLoad();
+      const wanted = new URLSearchParams(location.search).get('import');
+      const first = _fiItems.find(x => x.import_id === wanted) || _fiItems[0];
+      if (first) filesOpen(first.import_id);
+      else _fiEmpty('Import a sample on the left to analyse it statically: decompilers, unpackers, document and script tools, and the reverse agent. Nothing is executed.');
+    }
+    async function _fiLoadCases() {
+      try { const r = await fetch('/cases'); if (r.ok) { const d = await r.json(); _fiCases = Array.isArray(d) ? d : (d.cases || []); } } catch (e) {}
+      _fiFillCases();
+    }
+
+    // /app?open=<result id> shows that result alone, with its file analysis
+    // open: the Files page sends people here to work on an imported sample.
+    async function openLinkedResult() {
+      const id = new URLSearchParams(location.search).get('open');
+      if (!id || !/^[A-Za-z0-9-]{8,64}$/.test(id)) return;
+      try {
+        const resp = await fetch('/feed/results/' + encodeURIComponent(id));
+        if (!resp.ok) { showToast('This result could not be opened', 3500); return; }
+        const d = await resp.json();
+        currentResults = [d];
+        showResults(currentResults);
+        const card = document.querySelector('#results .card, .card');
+        if (!card) return;
+        card.classList.add('open');
+        const efa = [...card.querySelectorAll('details')].find(x => (x.querySelector('.sum-label')?.textContent || '') === 'File Analysis');
+        if (efa) efa.open = true;
+        if (efa && d.efa && d.efa.length === 1) {
+          const first = efa.querySelector('[onclick*="toggleEFABlock"]');
+          if (first) first.click();
+        }
+        card.scrollIntoView({ block: 'start' });
+      } catch (e) { showToast('This result could not be opened', 3500); }
+    }
+
     function appendSection(parent, label, icon, summary, bodyHtml) {
       const det = document.createElement('details');
       det.innerHTML = `
@@ -3342,7 +3616,7 @@
     // is opened. Fresh in-session scans still carry the bytes and render inline.
     function appendScreenshotSection(parent, r) {
       if (r.screenshot) {
-        appendSection(parent, 'Screenshot', ssIcon(), '&#10003; available', renderScreenshot(r.screenshot, r.screenshot_phash));
+        appendSection(parent, 'Screenshot', ssIcon(), '&#10003; available', renderScreenshot(r.screenshot, r.screenshot_phash, r._id));
         return;
       }
       if (!r.has_screenshot || !r._id) return;
@@ -3365,7 +3639,7 @@
           if (!resp.ok) throw new Error(resp.status);
           const d = await resp.json();
           body.innerHTML = d.screenshot
-            ? renderScreenshot(d.screenshot, d.screenshot_phash)
+            ? renderScreenshot(d.screenshot, d.screenshot_phash, r._id)
             : '<span class="empty">No screenshot available</span>';
         } catch (e) {
           loaded = false;
@@ -3497,12 +3771,22 @@
       return h + '</table>';
     }
 
-    function renderScreenshot(b64, phash) {
+    // Live browsing: the site opens in the server's sandboxed browser and is
+    // shown as pictures in a separate window.
+    function openBrowse(id) {
+      if (!id) return;
+      window.open('/browse?result=' + encodeURIComponent(id), '_blank');
+    }
+
+    function renderScreenshot(b64, phash, rid) {
       if (!b64) return '<span class="empty">-</span>';
+      const browseHtml = rid
+        ? `<div class="ss-tools"><button class="btn btn-sm browse-btn" data-browse="${esc(rid)}" onclick="event.stopPropagation();openBrowse(this.dataset.browse)" title="Open the site in the server's sandboxed browser and click through it">Browse live</button><span>Runs on the server, you only receive pictures.</span></div>`
+        : '';
       const phashHtml = phash
         ? `<div style="margin-top:.4rem;font-size:.7rem;color:var(--muted)">pHash: ${hashCell(phash, 'screenshot_phash')}</div>`
         : '';
-      return `<div class="ss-wrap" onclick="openLb(this.querySelector('img').src)">
+      return `${browseHtml}<div class="ss-wrap" onclick="openLb(this.querySelector('img').src)">
     <img src="data:image/png;base64,${b64}" alt="screenshot" loading="lazy"/>
   </div>${phashHtml}`;
     }
@@ -4074,6 +4358,7 @@
       } catch {}
       await loadFolders();
       loadStore();
+      if (FILES_MODE) filesInit(); else openLinkedResult();
       loadAlerts();
       loadCases();
       loadNotifications();
@@ -5303,7 +5588,7 @@
         const uid   = `efa-${(resultId||'pub').replace(/[^a-z0-9]/gi,'-')}-${idx}`;
         // Store entry reference so _efaExpand can retrieve it by key (no path matching)
         if (resultId) window._efaExpandStore[resultId + ':' + idx] = entry;
-        const rerunBtn = resultId
+        const rerunBtn = resultId && !entry.uploaded && !entry.embedded_in
           ? `<button class="btn btn-sm" style="font-size:.57rem;color:var(--amber)" onclick="event.stopPropagation();rerunEFA('${resultId}','${esc(entry.path)}',this)" title="Re-analyse">&#8635;</button>`
           : '';
         const delBtn = resultId
@@ -5322,6 +5607,8 @@
           <div style="display:flex;align-items:center;gap:.4rem;padding:.33rem .6rem;background:var(--surf2);cursor:pointer;user-select:none" onclick="toggleEFABlock('${uid}')">
             <span style="font-size:.6rem;font-weight:700;color:${clr};border:1px solid ${clr}22;padding:.04rem .28rem;border-radius:3px;flex-shrink:0">${esc(ft.toUpperCase())}</span>
             <span style="font-family:var(--mono);font-size:.7rem;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(entry.path)}">${esc(entry.path)}</span>
+            ${entry.uploaded ? `<span style="font-size:.55rem;font-weight:700;color:var(--cyan);border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);padding:.03rem .25rem;border-radius:3px;flex-shrink:0" title="Imported by hand${entry.import_name ? ' from ' + esc(entry.import_name) : ''}, not downloaded from the site">IMPORTED</span>` : ''}
+            ${entry.embedded_in ? `<span style="font-size:.55rem;font-weight:700;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 35%,transparent);padding:.03rem .25rem;border-radius:3px;flex-shrink:0" title="Extracted from ${esc(entry.embedded_in)}">EMBEDDED</span>` : ''}
             ${entry.entropy != null ? `<span style="font-size:.6rem;color:var(--muted)" title="${esc(entry.entropy_label||'')}">H=${entry.entropy}</span>` : ''}
             ${entry.magic ? `<span style="font-size:.58rem;color:var(--dim)">${esc(entry.magic.slice(0,18))}</span>` : ''}
             ${aiFileBtn}${rerunBtn}${delBtn}${copyBtn}${expandBtn}
@@ -5513,6 +5800,321 @@
       }
       h += `</div></details>`;
       return h;
+    }
+
+    // Office view: what oletools found in a document.
+    function _officeForm(resultId, path, ofId, message) {
+      return `<div style="padding:.25rem 0;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap">
+          <button class="btn btn-sm" style="font-size:.68rem;color:#fb923c;border-color:rgba(251,146,60,.3)" data-path="${esc(path)}" onclick="_officeRun('${resultId}',this.dataset.path,'${ofId}')">&#9654; Analyse document</button>
+          <input id="${ofId}-pw" type="text" autocomplete="off" spellcheck="false" maxlength="128" placeholder="Password, if the document is protected" style="font-size:.63rem;padding:.2rem .38rem;border:1px solid var(--border);border-radius:3px;background:var(--surf2);color:var(--text);min-width:230px">
+          <span style="font-size:.6rem;color:var(--dim)">Parsed on the server; no macro is run</span>
+        </div>${message ? `<div style="color:var(--amber);font-size:.67rem">${esc(message)}</div>` : ''}`;
+    }
+
+    function _renderOffice(ofId, of) {
+      if (!of || of.status !== 'ok') return `<div style="color:var(--red);font-size:.67rem">${esc((of && (of.error || of.status)) || 'Analysis failed')}</div>`;
+      const tag = (t, c) => `<span style="font-size:.58rem;border:1px solid ${c}55;color:${c};border-radius:3px;padding:.02rem .28rem;margin-right:.25rem;white-space:nowrap">${esc(t)}</span>`;
+      const riskClr = r => ({ high: 'var(--red)', medium: 'var(--amber)', warning: 'var(--amber)', low: 'var(--green)' }[String(r || '').toLowerCase()] || 'var(--dim)');
+      const table = (rows, heads) => `<table style="font-size:.64rem;margin-bottom:.35rem"><tr>${heads.map(x => `<th>${x}</th>`).join('')}</tr>${rows.join('')}</table>`;
+      const title = t => `<div style="font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:.45rem 0 .2rem">${t}</div>`;
+      let h = `<div style="margin-bottom:.3rem">`;
+      if (of.container) h += tag(of.container, '#fb923c');
+      if (of.decrypted) h += tag('decrypted', 'var(--green)');
+      if (of.vba_stomping) h += tag('VBA stomping: the stored source may not match the compiled code', 'var(--red)');
+      if (of.auto_exec && of.auto_exec.length) h += tag('runs on open', 'var(--red)');
+      h += `</div>`;
+      const inds = of.indicators || [];
+      if (inds.length) h += title('Indicators') + table(inds.map(i => `<tr><td>${esc(i.name)}</td><td style="color:${riskClr(i.risk)}">${esc(i.value)}</td><td style="color:${riskClr(i.risk)}">${esc(i.risk)}</td><td style="color:var(--dim)">${esc(i.description)}</td></tr>`), ['Indicator', 'Value', 'Risk', 'Detail']);
+      const kw = (list, label, clr) => list && list.length ? title(label) + table(list.map(x => `<tr><td class="mono" style="color:${clr};word-break:break-all">${esc(x.keyword)}</td><td style="color:var(--dim)">${esc(x.encoding ? x.encoding + ': ' : '')}${esc(x.description)}</td></tr>`), ['Value', 'Meaning']) : '';
+      h += kw(of.auto_exec, 'Auto-run triggers', 'var(--red)');
+      h += kw(of.suspicious, 'Suspicious keywords', 'var(--amber)');
+      h += kw(of.iocs, 'Addresses and files named in the macros', 'var(--cyan)');
+      h += kw(of.decoded_strings, 'Strings decoded from the macros', 'var(--green)');
+      if (of.external_links && of.external_links.length) h += title('External links') + table(of.external_links.map(l => `<tr><td>${esc(l.type)}</td><td class="mono" style="color:var(--red);word-break:break-all">${esc(l.target)}</td></tr>`), ['Type', 'Target']);
+      if (of.dde && of.dde.length) h += title('DDE links') + `<pre style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;background:var(--surf3);padding:.4rem;border-radius:4px;margin:0 0 .35rem;color:var(--red)">${esc(of.dde.join('\n'))}</pre>`;
+      const objs = of.objects || [];
+      if (objs.length) h += title('Embedded objects') + table(objs.map(o => `<tr><td>${esc(o.kind)}</td><td class="mono">${esc(o.name || o['class'] || '')}</td><td>${o.size != null ? fmtSize(o.size) : ''}</td><td class="mono" style="color:var(--dim);word-break:break-all">${esc(o.sha256 || o.skipped || '')}</td><td style="color:var(--cyan)">${o.entry_path ? 'added to the file list' : ''}</td></tr>`), ['Kind', 'Name', 'Size', 'SHA-256', '']);
+      const macros = of.macros || [];
+      if (macros.length) {
+        h += title(`Macros (${macros.length}${of.macros_truncated ? '+' : ''})`);
+        macros.forEach(mc => {
+          h += `<details style="margin-bottom:.2rem">
+            <summary style="font-size:.64rem;color:var(--cyan);cursor:pointer;font-family:var(--mono);padding:.15rem .3rem;background:var(--surf2);border-radius:3px">${esc(mc.name)}${mc.xlm ? ' ' + tag('Excel 4', 'var(--amber)') : ''}<span style="color:var(--dim)"> &middot; ${mc.lines || 0} lines${mc.truncated ? ' (cut)' : ''}</span></summary>
+            <pre class="dn-src" style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:460px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:0 0 4px 4px;margin:0;color:var(--text);line-height:1.5;tab-size:4">${esc(mc.source || '')}</pre>
+          </details>`;
+        });
+      } else if (!of.is_rtf) h += `<div style="font-size:.65rem;color:var(--dim);margin-top:.3rem">No macro in this document</div>`;
+      if (of.form_strings && of.form_strings.length) h += `<details style="margin-top:.3rem"><summary style="font-size:.63rem;color:var(--muted);cursor:pointer">Text stored in forms (${of.form_strings.length})</summary><pre style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:260px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:4px;margin:.2rem 0 0;color:var(--text)">${esc(of.form_strings.map(f => f.stream + ': ' + f.text).join('\n'))}</pre></details>`;
+      if (of.errors && of.errors.length) h += `<div style="font-size:.6rem;color:var(--dim);margin-top:.3rem">Steps that failed: ${esc(of.errors.join('; '))}</div>`;
+      return h;
+    }
+
+    async function _officeRun(resultId, path, ofId) {
+      const body = document.getElementById(ofId + '-body');
+      const password = (document.getElementById(ofId + '-pw') || {}).value || '';
+      if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Reading the document&hellip;</span>';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/office?path=${encodeURIComponent(path)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || ('Error ' + resp.status));
+        if (data.status === 'encrypted') {
+          if (body) body.innerHTML = _officeForm(resultId, path, ofId, password ? 'That password does not open the document.' : 'This document is protected: type its password and analyse again.');
+          return;
+        }
+        if (data.status === 'ok') _pythonRemember(resultId, path, e => { e.office = data; });
+        if (body) body.innerHTML = _renderOffice(ofId, data);
+        const added = (data.objects || []).filter(o => o.entry_path).length;
+        if (data.efa && added && typeof currentResults !== 'undefined') {
+          const r = currentResults.find(x => x._id === resultId);
+          if (r) { const known = new Set((r.efa || []).map(x => x.path)); data.efa.forEach(x => { if (!known.has(x.path)) r.efa.push(x); }); }
+        }
+        showToast(data.status === 'ok' ? ('Document analysed' + (added ? `: ${added} embedded file${added === 1 ? '' : 's'} added to the file list (reopen the result to see them)` : '')) : 'Document analysis: ' + (data.error || data.status), 4500);
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>`;
+        showToast('Document analysis failed: ' + err.message, 3500);
+      }
+    }
+
+    // JavaScript view: which steps changed the script, what appeared, the cleaned source.
+    function _renderJsDeobf(jsId, js) {
+      if (!js || js.status !== 'ok') return `<div style="color:var(--red);font-size:.67rem">${esc((js && (js.error || js.status)) || 'Deobfuscation failed')}</div>`;
+      const tag = (t, c) => `<span style="font-size:.58rem;border:1px solid ${c}55;color:${c};border-radius:3px;padding:.02rem .28rem;margin-right:.25rem;white-space:nowrap">${esc(t)}</span>`;
+      let h = `<div style="margin-bottom:.3rem">`;
+      h += js.changed ? tag('deobfuscated', 'var(--green)') : tag('nothing to undo: formatted only', 'var(--dim)');
+      if (js.bundle) h += tag(`${js.bundle} bundle, ${js.module_count} modules`, '#a3e635');
+      h += js.sandbox ? tag(`string decoder evaluated in the isolate (${js.sandbox_calls || 0} call${js.sandbox_calls === 1 ? '' : 's'})`, 'var(--amber)') : tag('static only', 'var(--cyan)');
+      if (js.truncated) h += tag('cut: very large script', 'var(--amber)');
+      h += `</div><table style="font-size:.64rem;margin-bottom:.35rem"><tr><th>Step</th><th>Result</th><th>Detail</th></tr>${(js.steps || []).map(st => `<tr><td>${esc(st.name)}</td><td style="color:${st.changed ? 'var(--green)' : 'var(--dim)'}">${st.changed ? 'changed the script' : 'no change'}</td><td style="color:var(--dim)">${esc(st.note || '')}</td></tr>`).join('')}</table>`;
+      const ni = js.new_indicators || {};
+      const found = [...(ni.urls || []), ...(ni.hosts || []).filter(x => !(ni.urls || []).some(u => u.includes(x))), ...(ni.ips || [])];
+      if (found.length) h += `<div style="font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:.4rem 0 .2rem">Hidden by the obfuscation (${found.length})</div><pre style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;word-break:break-all;max-height:160px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:4px;margin:0 0 .35rem;color:var(--red)">${esc(found.join('\n'))}</pre>`;
+      h += `<details open style="margin-bottom:.2rem"><summary style="font-size:.64rem;color:var(--cyan);cursor:pointer;padding:.15rem .3rem;background:var(--surf2);border-radius:3px">Cleaned source <span style="color:var(--dim)">&middot; ${js.lines || 0} lines</span></summary>
+        <pre class="dn-src" style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:520px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:0 0 4px 4px;margin:0;color:var(--text);line-height:1.5;tab-size:2">${esc(js.source || '')}</pre></details>`;
+      const mods = js.modules || [];
+      if (mods.length) {
+        h += `<input id="${jsId}-flt" type="text" autocomplete="off" placeholder="Filter modules…" style="width:100%;box-sizing:border-box;font-size:.63rem;padding:.2rem .38rem;border:1px solid var(--border);border-radius:3px;background:var(--surf2);color:var(--text);margin:.3rem 0" oninput="_jadxFilter('${jsId}')"><div id="${jsId}-list">`;
+        mods.forEach(md => {
+          h += `<details style="margin-bottom:.2rem"><summary style="font-size:.64rem;color:var(--cyan);cursor:pointer;font-family:var(--mono);padding:.15rem .3rem;background:var(--surf2);border-radius:3px" data-path="${esc(md.path)}">${esc(md.path)}${md.entry ? ' ' + tag('entry', 'var(--green)') : ''}<span style="color:var(--dim)"> &middot; ${md.lines || 0} lines</span></summary>
+            <pre class="dn-src" style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:460px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:0 0 4px 4px;margin:0;color:var(--text);line-height:1.5;tab-size:2">${esc(md.source || '')}</pre></details>`;
+        });
+        h += `</div>`;
+      }
+      return h;
+    }
+
+    async function _jsRun(resultId, path, jsId) {
+      const body = document.getElementById(jsId + '-body');
+      if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Deobfuscating&hellip;</span>';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/js?path=${encodeURIComponent(path)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || ('Error ' + resp.status));
+        if (data.status === 'ok') _pythonRemember(resultId, path, e => { e.jsdeobf = data; });
+        if (body) body.innerHTML = _renderJsDeobf(jsId, data);
+        showToast(data.status === 'ok' ? (data.changed ? 'Script deobfuscated' : 'Nothing to undo in this script') : 'Deobfuscation: ' + (data.error || data.status), 3500);
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>`;
+        showToast('Deobfuscation failed: ' + err.message, 3500);
+      }
+    }
+
+    // Java view (JAR and other Java files): one foldable source per class.
+    function _renderJavaSources(jxId, jx) {
+      if (!jx || jx.status !== 'ok') {
+        const why = { not_available: 'JADX is not installed on this server', timeout: 'JADX timed out on this file' }[jx && jx.status] || (jx && jx.error) || 'Decompilation failed';
+        return `<div style="color:var(--red);font-size:.67rem">${esc(why)}</div>`;
+      }
+      const classes = jx.classes || [];
+      if (!classes.length) return `<div style="font-size:.65rem;color:var(--dim)">No classes decompiled</div>`;
+      let h = `<input id="${jxId}-flt" type="text" autocomplete="off" placeholder="Filter classes…"
+          style="width:100%;box-sizing:border-box;font-size:.63rem;padding:.2rem .38rem;border:1px solid var(--border);border-radius:3px;background:var(--surf2);color:var(--text);margin-bottom:.3rem"
+          oninput="_jadxFilter('${jxId}')">
+        <div style="font-size:.6rem;color:var(--muted);margin-bottom:.25rem">${classes.length}${jx.total_classes > classes.length ? ' of ' + jx.total_classes : ''} classes shown</div>
+        <div id="${jxId}-list">`;
+      classes.forEach(cls => {
+        h += `<details style="margin-bottom:.2rem">
+            <summary style="font-size:.64rem;color:var(--cyan);cursor:pointer;font-family:var(--mono);padding:.15rem .3rem;background:var(--surf2);border-radius:3px" data-path="${esc(cls.path)}">${esc(cls.path)}</summary>
+            <pre class="dn-src" style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:460px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:0 0 4px 4px;margin:0;color:var(--text);line-height:1.5;tab-size:4">${esc(cls.source || '')}</pre>
+          </details>`;
+      });
+      return h + `</div>`;
+    }
+
+    async function _javaRun(resultId, path, jxId) {
+      const body = document.getElementById(jxId + '-body');
+      if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Decompiling with JADX&hellip; this can take a minute</span>';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/java?path=${encodeURIComponent(path)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || ('Error ' + resp.status));
+        if (data.status === 'ok') _pythonRemember(resultId, path, e => { e.jadx = data; });
+        if (body) body.innerHTML = _renderJavaSources(jxId, data);
+        showToast(data.status === 'ok' ? 'Java decompilation complete' : 'JADX: ' + data.status, 3500);
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>`;
+        showToast('Java decompilation failed: ' + err.message, 3500);
+      }
+    }
+
+    // Python view: what unpacking found, then one foldable source per module.
+    function _pyModule(m) {
+      const q = m.bytecode ? ['bytecode only', '#f87171'] : m.partial ? ['partial', '#fb923c'] : ['source', '#4ade80'];
+      const grp = { entry: 'entry point', program: 'program', library: 'library', stdlib: 'standard library' }[m.group] || m.group || '';
+      const warn = (m.warnings || []).length
+        ? `<div style="font-size:.58rem;color:var(--amber);padding:.2rem .4rem;font-family:var(--mono)">${m.warnings.map(w => esc(w)).join('<br>')}</div>` : '';
+      return `<details style="margin-bottom:.2rem"${m.group === 'entry' ? ' open' : ''}>
+          <summary style="font-size:.64rem;color:var(--cyan);cursor:pointer;font-family:var(--mono);padding:.15rem .3rem;background:var(--surf2);border-radius:3px" data-path="${esc(m.path)}">
+            ${esc(m.path)} <span style="color:var(--muted)">${esc(grp)}${m.lines ? ' &middot; ' + m.lines + ' lines' : ''}${m.tool ? ' &middot; ' + esc(m.tool) : ''}</span>
+            <span style="font-size:.52rem;font-weight:700;text-transform:uppercase;color:${q[1]};border:1px solid ${q[1]}44;border-radius:3px;padding:0 .25rem;margin-left:.3rem">${q[0]}</span></summary>
+          ${warn}<pre class="dn-src" style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:460px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:0 0 4px 4px;margin:0;color:var(--text);line-height:1.5;tab-size:4">${esc(m.source || m.error || '')}</pre>
+        </details>`;
+    }
+
+    function _renderPython(pyId, py, resultId, path) {
+      if (!py || py.status !== 'ok') {
+        return `<div style="color:var(--red);font-size:.67rem">${esc((py && py.error) || 'Python analysis failed')}</div>`;
+      }
+      const tag = (label, value, col) => value
+        ? `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.62rem;font-family:var(--mono);padding:.1rem .35rem;background:${col}11;border:1px solid ${col}44;border-radius:3px"><span style="font-size:.52rem;color:${col};font-weight:700;text-transform:uppercase;flex-shrink:0">${label}</span>${esc(value)}</span>` : '';
+      const mods = py.modules || [];
+      const partial = mods.filter(m => m.partial).length;
+      let h = `<div style="display:flex;flex-wrap:wrap;gap:.25rem;padding:.15rem 0">
+        ${tag('Kind', py.kind === 'pyc' ? 'compiled module (.pyc)' : 'PyInstaller program', '#facc15')}${tag('Python', py.python_version, '#38bdf8')}
+        ${tag('Entry', (py.entry_points || []).join(', '), '#94a3b8')}${tag('Archive', py.encrypted ? 'encrypted' : '', '#fb923c')}
+        ${(py.protections || []).map(p => tag('Protected', p, '#f87171')).join('')}</div>`;
+      if ((py.protections || []).length) {
+        h += `<div style="font-size:.64rem;color:var(--amber);padding:.15rem 0">A protector was found. Protected code cannot be recovered without running it, which this platform never does: expect loader stubs instead of the real source.</div>`;
+      }
+      if (partial) {
+        h += `<div style="font-size:.6rem;color:var(--dim);padding:.1rem 0">${partial} of ${mods.length} modules are incomplete: recent Python versions do not decompile fully. Check a partial source against the bytecode and the strings.</div>`;
+      }
+      if ((py.warnings || []).length) {
+        h += `<details style="margin:.15rem 0"><summary style="font-size:.62rem;color:var(--muted);cursor:pointer">Unpacking warnings (${py.warnings.length})</summary><div style="font-size:.6rem;font-family:var(--mono);color:var(--amber);padding:.2rem .3rem;line-height:1.5">${py.warnings.map(w => esc(w)).join('<br>')}</div></details>`;
+      }
+      const fmt = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+      if ((py.files || []).length) {
+        h += `<details style="margin:.15rem 0"><summary style="font-size:.62rem;color:var(--muted);cursor:pointer">Other embedded files (${py.files.length})</summary><div style="font-size:.6rem;font-family:var(--mono);color:var(--dim);padding:.2rem .3rem;line-height:1.5;max-height:180px;overflow:auto">${py.files.map(f => esc(f.path) + ' <span style="color:var(--muted)">' + fmt(f.size || 0) + '</span>').join('<br>')}</div></details>`;
+      }
+      const extra = [...(py.not_decompiled || []), ...(py.libraries || [])].filter(n => !mods.some(m => m.path === n));
+      if (extra.length) {
+        const canRun = !!resultId;
+        h += `<details style="margin:.15rem 0"><summary style="font-size:.62rem;color:var(--muted);cursor:pointer">Bundled libraries and other modules (${py.library_count > extra.length ? extra.length + ' of ' + py.library_count : extra.length})${canRun ? ', click one to decompile it' : ''}</summary>
+          <div style="font-size:.6rem;font-family:var(--mono);color:var(--dim);padding:.2rem .3rem;line-height:1.6;max-height:200px;overflow:auto">${extra.map(n => canRun
+            ? `<a href="#" style="color:var(--dim);text-decoration:none" data-m="${esc(n)}" onclick="event.preventDefault();_pythonModule('${resultId}','${esc(path)}','${pyId}',this)">${esc(n)}</a>`
+            : esc(n)).join('<br>')}</div></details>`;
+      }
+      if (!mods.length) return h + `<div style="font-size:.65rem;color:var(--dim)">No module decompiled</div><div id="${pyId}-list"></div>`;
+      h += `<input id="${pyId}-flt" type="text" autocomplete="off" placeholder="Filter modules…"
+          style="width:100%;box-sizing:border-box;font-size:.63rem;padding:.2rem .38rem;border:1px solid var(--border);border-radius:3px;background:var(--surf2);color:var(--text);margin:.3rem 0"
+          oninput="_jadxFilter('${pyId}')">
+        <div id="${pyId}-list">${mods.map(_pyModule).join('')}</div>`;
+      return h;
+    }
+
+    function _pythonRemember(resultId, path, update) {
+      const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
+      const entry = r && (r.efa || []).find(e => e.path === path);
+      if (entry && !entry._lean) update(entry);
+      const store = window._efaExpandStore || {};
+      for (const k of Object.keys(store)) if (k.startsWith(resultId + ':') && store[k] && store[k].path === path && store[k] !== entry) update(store[k]);
+    }
+
+    async function _pythonRun(resultId, path, pyId) {
+      const body = document.getElementById(pyId + '-body');
+      if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Unpacking and decompiling&hellip; this can take a minute</span>';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/python?path=${encodeURIComponent(path)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || ('Error ' + resp.status));
+        if (data.status === 'ok') _pythonRemember(resultId, path, e => { e.python = data; });
+        if (body) body.innerHTML = _renderPython(pyId, data, resultId, path);
+        showToast(data.status === 'ok' ? 'Python decompilation complete' : 'Python analysis: ' + (data.error || data.status), 3500);
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>`;
+        showToast('Python analysis failed: ' + err.message, 3500);
+      }
+    }
+
+    async function _pythonModule(resultId, path, pyId, link) {
+      const name = link.dataset.m;
+      if (link.dataset.busy) return;
+      link.dataset.busy = '1'; link.style.color = 'var(--muted)';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/python?path=${encodeURIComponent(path)}&module=${encodeURIComponent(name)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.status !== 'ok') throw new Error(data.detail || data.error || ('Error ' + resp.status));
+        _pythonRemember(resultId, path, e => { if (e.python) e.python.modules = [...(e.python.modules || []).filter(m => m.path !== name), data.module]; });
+        const list = document.getElementById(pyId + '-list');
+        if (list) { list.insertAdjacentHTML('afterbegin', _pyModule(data.module)); list.firstElementChild.open = true; list.firstElementChild.scrollIntoView({ block: 'nearest' }); }
+        link.style.textDecoration = 'line-through';
+      } catch (err) {
+        delete link.dataset.busy; link.style.color = '';
+        showToast('Could not decompile ' + name + ': ' + err.message, 3500);
+      }
+    }
+
+    // .NET view: what the deobfuscator did, then one foldable C# file per class.
+    function _renderDotnet(dnId, dn) {
+      if (!dn || dn.status !== 'ok') {
+        return `<div style="color:var(--red);font-size:.67rem">${esc((dn && dn.error) || '.NET analysis failed')}</div>`;
+      }
+      const tag = (label, value, col) => value
+        ? `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.62rem;font-family:var(--mono);padding:.1rem .35rem;background:${col}11;border:1px solid ${col}44;border-radius:3px"><span style="font-size:.52rem;color:${col};font-weight:700;text-transform:uppercase;flex-shrink:0">${label}</span>${esc(value)}</span>` : '';
+      let h = `<div style="display:flex;flex-wrap:wrap;gap:.25rem;padding:.15rem 0">
+        ${tag('Assembly', dn.assembly, '#38bdf8')}${tag('Framework', dn.target_framework, '#94a3b8')}
+        ${tag('Obfuscator', dn.obfuscator || 'none detected', dn.obfuscator ? '#fb923c' : '#4ade80')}
+        ${tag('Cleaned with', dn.deobfuscator, '#4ade80')}</div>`;
+      const notes = dn.deobfuscation_notes || [], errs = dn.deobfuscation_errors || [];
+      if (dn.obfuscator && !dn.deobfuscated) {
+        h += `<div style="font-size:.64rem;color:var(--amber);padding:.15rem 0">The file could not be cleaned: the source below is the obfuscated original.</div>`;
+      }
+      if (notes.length || errs.length) {
+        h += `<details style="margin:.15rem 0"><summary style="font-size:.62rem;color:var(--muted);cursor:pointer">Deobfuscation log (${notes.length + errs.length})</summary>
+          <div style="font-size:.6rem;font-family:var(--mono);color:var(--dim);padding:.2rem .3rem;line-height:1.5">${notes.map(n => esc(n)).join('<br>')}${errs.map(n => `<div style="color:var(--amber)">${esc(n)}</div>`).join('')}</div></details>`;
+      }
+      if (dn.obfuscator) {
+        h += `<div style="font-size:.6rem;color:var(--dim);padding:.1rem 0">Cleaning is static: the file is never run, so strings only its own code can decrypt stay encrypted.</div>`;
+      }
+      const list = (title, items) => items && items.length
+        ? `<details style="margin:.15rem 0"><summary style="font-size:.62rem;color:var(--muted);cursor:pointer">${title} (${items.length})</summary><div style="font-size:.6rem;font-family:var(--mono);color:var(--dim);padding:.2rem .3rem;line-height:1.5;max-height:180px;overflow:auto">${items.map(x => esc(x)).join('<br>')}</div></details>` : '';
+      h += list('References', dn.references) + list('Resources', dn.resources);
+      const classes = dn.classes || [];
+      if (!classes.length) return h + `<div style="font-size:.65rem;color:var(--dim)">No source decompiled</div>`;
+      h += `<input id="${dnId}-flt" type="text" autocomplete="off" placeholder="Filter files…"
+          style="width:100%;box-sizing:border-box;font-size:.63rem;padding:.2rem .38rem;border:1px solid var(--border);border-radius:3px;background:var(--surf2);color:var(--text);margin:.3rem 0"
+          oninput="_jadxFilter('${dnId}')">
+        <div style="font-size:.6rem;color:var(--muted);margin-bottom:.25rem">${classes.length}${dn.total_classes > classes.length ? ' of ' + dn.total_classes : ''} files shown</div>
+        <div id="${dnId}-list">`;
+      classes.forEach(cls => {
+        h += `<details style="margin-bottom:.2rem">
+            <summary style="font-size:.64rem;color:var(--cyan);cursor:pointer;font-family:var(--mono);padding:.15rem .3rem;background:var(--surf2);border-radius:3px" data-path="${esc(cls.path)}">
+              ${esc(cls.path)}${cls.lines ? ` <span style="color:var(--muted)">${cls.lines} lines</span>` : ''}</summary>
+            <pre class="dn-src" style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:460px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:0 0 4px 4px;margin:0;color:var(--text);line-height:1.5;tab-size:4">${esc(cls.source || '')}</pre>
+          </details>`;
+      });
+      return h + `</div>`;
+    }
+
+    async function _dotnetRun(resultId, path, dnId) {
+      const body = document.getElementById(dnId + '-body');
+      if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Deobfuscating and decompiling&hellip; this can take a minute</span>';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/dotnet?path=${encodeURIComponent(path)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || ('Error ' + resp.status));
+        if (data.status === 'ok') {
+          const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
+          const entry = r && (r.efa || []).find(e => e.path === path);
+          if (entry && !entry._lean) entry.dotnet = data;
+          const store = window._efaExpandStore || {};
+          for (const k of Object.keys(store)) if (k.startsWith(resultId + ':') && store[k] && store[k].path === path) store[k].dotnet = data;
+        }
+        if (body) body.innerHTML = _renderDotnet(dnId, data);
+        showToast(data.status === 'ok' ? '.NET decompilation complete' : '.NET analysis: ' + (data.error || data.status), 3500);
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>`;
+        showToast('.NET analysis failed: ' + err.message, 3500);
+      }
     }
 
     function _jadxFilter(jadxId) {
@@ -5934,7 +6536,7 @@
         </details>`;
       }
       // ── DIE - Detect-It-Easy binary classifications ───────────────────────────
-      if (['pe','elf','binary'].includes(e.file_type) && e.hex_dump) {
+      if (e.hex_dump && !['fetch_error','skipped','empty'].includes(e.file_type)) {
         const _dieDetects = (e.die || []).flatMap(d => d.values || []).filter(v => v.name);
         const dieId = 'die-' + Math.random().toString(36).slice(2, 9);
         const _dieCol = {Compiler:'#60a5fa',Linker:'#22d3ee',Packer:'#f87171',Protector:'#fb923c',Library:'#4ade80',Installer:'var(--accent)',Tool:'#e2e8f0',Overlay:'#94a3b8'};
@@ -5943,15 +6545,90 @@
           const label = [v.name, v.version].filter(Boolean).join(' ');
           return `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.62rem;font-family:var(--mono);padding:.1rem .35rem;background:${col}11;border:1px solid ${col}44;border-radius:3px"><span style="font-size:.52rem;color:${col};font-weight:700;text-transform:uppercase;flex-shrink:0">${esc(v.type||'')}</span>${esc(label)}</span>`;
         }).join('');
-        h += `<details style="margin-top:.4rem">
+        h += `<details style="margin-top:.4rem" open>
           <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#34d399;border:1px solid #34d39944;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">DIE</span>Binary Detections${_dieDetects.length ? ` (${_dieDetects.length})` : ''} &#9654;</summary>
           <div id="${dieId}-body" style="margin-top:.3rem">`;
         if (_dieDetects.length) {
           h += `<div style="display:flex;flex-wrap:wrap;gap:.25rem;padding:.15rem 0">${_dieTags}</div>`;
+        } else if (Array.isArray(e.die)) {
+          h += `<div style="color:var(--dim);font-size:.67rem;padding:.15rem 0">Nothing recognised in this file</div>`;
         } else if (resultId) {
-          h += `<div style="padding:.25rem 0"><button class="btn btn-sm" style="font-size:.68rem;color:#34d399;border-color:rgba(52,211,153,.3)" onclick="_dieRun('${resultId}','${esc(e.path)}','${dieId}')">&#9654; Run Binary Detection</button><span style="font-size:.6rem;color:var(--dim);margin-left:.5rem">uses diec on server</span></div>`;
+          // Runs on its own as soon as the file is shown (see the observer below).
+          h += `<div data-die-auto="1" data-rid="${esc(resultId)}" data-path="${esc(e.path)}" data-die="${dieId}" style="font-size:.68rem;color:var(--muted);padding:.15rem 0">&#x23F3; Identifying the file&hellip;</div>`;
         } else {
           h += `<div style="color:var(--dim);font-size:.67rem">Detection not available in read-only view</div>`;
+        }
+        h += `</div></details>`;
+      }
+      // ── Java - JAR / WAR / AAR / DEX / class decompiled with JADX ────────────
+      if (e.file_type === 'jar') {
+        const jxId = 'jx-' + Math.random().toString(36).slice(2, 9);
+        const jx = e.jadx;
+        h += `<details style="margin-top:.4rem"${jx ? ' open' : ''}>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#fbbf24;border:1px solid #fbbf2444;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">JADX</span>Java sources${jx && jx.total_classes ? ` (${jx.total_classes} classes)` : ''} &#9654;</summary>
+          <div id="${jxId}-body" style="margin-top:.3rem">`;
+        if (jx) {
+          h += _renderJavaSources(jxId, jx);
+        } else if (resultId) {
+          h += `<div style="padding:.25rem 0"><button class="btn btn-sm" style="font-size:.68rem;color:#fbbf24;border-color:rgba(251,191,36,.3)" onclick="_javaRun('${resultId}','${esc(e.path)}','${jxId}')">&#9654; Decompile with JADX</button><span style="font-size:.6rem;color:var(--dim);margin-left:.5rem">${esc((e.java_kind || 'jar').toUpperCase())} file, decompiled on the server; never loaded or run</span></div>`;
+        } else {
+          h += `<div style="color:var(--dim);font-size:.67rem">Java decompilation not available in read-only view</div>`;
+        }
+        h += `</div></details>`;
+      }
+      // ── Office / RTF documents - macros, indicators, objects (oletools) ──────
+      if (e.is_office || e.office) {
+        const ofId = 'of-' + Math.random().toString(36).slice(2, 9);
+        const of = e.office;
+        h += `<details style="margin-top:.4rem"${of ? ' open' : ''}>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#fb923c;border:1px solid #fb923c44;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">DOC</span>Macros, indicators and embedded objects${of && of.macros ? ` (${of.macros.length} macro${of.macros.length === 1 ? '' : 's'})` : ''} &#9654;</summary>
+          <div id="${ofId}-body" style="margin-top:.3rem">`;
+        if (of) h += _renderOffice(ofId, of);
+        else if (resultId) h += _officeForm(resultId, e.path, ofId, '');
+        else h += `<div style="color:var(--dim);font-size:.67rem">Document analysis not available in read-only view</div>`;
+        h += `</div></details>`;
+      }
+      // ── JavaScript - deobfuscation (webcrack, js-beautify, constant folding) ─
+      if (e.script_kind || e.jsdeobf) {
+        const jsId = 'js-' + Math.random().toString(36).slice(2, 9);
+        const js = e.jsdeobf;
+        h += `<details style="margin-top:.4rem"${js ? ' open' : ''}>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#a3e635;border:1px solid #a3e63544;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">JS</span>Deobfuscated script${e.script_kind === 'html' ? ' (inline scripts of the page)' : ''} &#9654;</summary>
+          <div id="${jsId}-body" style="margin-top:.3rem">`;
+        if (js) h += _renderJsDeobf(jsId, js);
+        else if (resultId) h += `<div style="padding:.25rem 0"><button class="btn btn-sm" style="font-size:.68rem;color:#a3e635;border-color:rgba(163,230,53,.3)" onclick="_jsRun('${resultId}','${esc(e.path)}','${jsId}')">&#9654; Deobfuscate</button><span style="font-size:.6rem;color:var(--dim);margin-left:.5rem">Rewritten as a syntax tree on the server; the script is never run as a program</span></div>`;
+        else h += `<div style="color:var(--dim);font-size:.67rem">Deobfuscation not available in read-only view</div>`;
+        h += `</div></details>`;
+      }
+      // ── Python - PyInstaller unpacking + bytecode decompilation ──────────────
+      if (e.is_pyinstaller || e.is_pyc || e.python) {
+        const pyId = 'py-' + Math.random().toString(36).slice(2, 9);
+        const py = e.python;
+        h += `<details style="margin-top:.4rem"${py ? ' open' : ''}>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#facc15;border:1px solid #facc1544;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">PY</span>Python sources${py && py.modules ? ` (${py.modules.length} modules)` : ''} &#9654;</summary>
+          <div id="${pyId}-body" style="margin-top:.3rem">`;
+        if (py) {
+          h += _renderPython(pyId, py, resultId, e.path);
+        } else if (resultId) {
+          h += `<div style="padding:.25rem 0"><button class="btn btn-sm" style="font-size:.68rem;color:#facc15;border-color:rgba(250,204,21,.3)" onclick="_pythonRun('${resultId}','${esc(e.path)}','${pyId}')">&#9654; ${e.is_pyc && !e.is_pyinstaller ? 'Decompile' : 'Unpack + Decompile'}</button><span style="font-size:.6rem;color:var(--dim);margin-left:.5rem">pyinstxtractor-ng, uncompyle6 and pycdc on the server; the file is never executed</span></div>`;
+        } else {
+          h += `<div style="color:var(--dim);font-size:.67rem">Python decompilation not available in read-only view</div>`;
+        }
+        h += `</div></details>`;
+      }
+      // ── .NET - deobfuscation + C# decompilation (managed PE only) ────────────
+      if (e.is_dotnet || e.dotnet) {
+        const dnId = 'dn-' + Math.random().toString(36).slice(2, 9);
+        const dn = e.dotnet;
+        h += `<details style="margin-top:.4rem"${dn ? ' open' : ''}>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#38bdf8;border:1px solid #38bdf844;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">.NET</span>C# sources${dn && dn.total_classes ? ` (${dn.total_classes} files)` : ''} &#9654;</summary>
+          <div id="${dnId}-body" style="margin-top:.3rem">`;
+        if (dn) {
+          h += _renderDotnet(dnId, dn);
+        } else if (resultId) {
+          h += `<div style="padding:.25rem 0"><button class="btn btn-sm" style="font-size:.68rem;color:#38bdf8;border-color:rgba(56,189,248,.3)" onclick="_dotnetRun('${resultId}','${esc(e.path)}','${dnId}')">&#9654; Deobfuscate + Decompile</button><span style="font-size:.6rem;color:var(--dim);margin-left:.5rem">de4dot, .NET Reactor Slayer and ILSpy on the server; the file is never executed</span></div>`;
+        } else {
+          h += `<div style="color:var(--dim);font-size:.67rem">.NET decompilation not available in read-only view</div>`;
         }
         h += `</div></details>`;
       }
@@ -6416,7 +7093,17 @@
       }
     }
 
-    async function _dieRun(resultId, path, dieId) {
+    // Detect-It-Easy runs by itself: any file view that appears without a
+    // detection result asks the server for one, once.
+    new MutationObserver(() => {
+      document.querySelectorAll('[data-die-auto]').forEach(el => {
+        const { rid, path, die } = el.dataset;
+        el.removeAttribute('data-die-auto');
+        _dieRun(rid, path, die, true);
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+
+    async function _dieRun(resultId, path, dieId, quiet) {
       const body = document.getElementById(dieId + '-body');
       if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Running diec…</span>';
       try {
@@ -6425,6 +7112,7 @@
         const detects = await resp.json();
         const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
         if (r) { const entry = (r.efa || []).find(e => e.path === path); if (entry) entry.die = detects; }
+        if (typeof _pythonRemember === 'function') _pythonRemember(resultId, path, x => { x.die = detects; });
         const flat = (detects || []).flatMap(d => d.values || []).filter(v => v.name);
         if (!body) return;
         if (flat.length) {
@@ -6435,13 +7123,13 @@
             return `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.62rem;font-family:var(--mono);padding:.1rem .35rem;background:${c}11;border:1px solid ${c}44;border-radius:3px"><span style="font-size:.52rem;color:${c};font-weight:700;text-transform:uppercase;flex-shrink:0">${esc(v.type||'')}</span>${esc(label)}</span>`;
           }).join('');
           body.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:.25rem;padding:.15rem 0">${tags}</div>`;
-          showToast('Binary detection complete');
+          if (!quiet) showToast('Binary detection complete');
         } else {
-          body.innerHTML = '<span style="font-size:.67rem;color:var(--dim)">No detections found</span>';
+          body.innerHTML = '<span style="font-size:.67rem;color:var(--dim)">Nothing recognised in this file</span>';
         }
       } catch (err) {
         if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>`;
-        showToast('DIE failed: ' + err.message, 3500);
+        if (!quiet) showToast('DIE failed: ' + err.message, 3500);
       }
     }
 
@@ -6568,6 +7256,13 @@
         'const _ddvWire=' + _ddvWire.toString() + ';',
         'const _ddvExpandAll=' + _ddvExpandAll.toString() + ';',
         'const _jadxFilter=' + _jadxFilter.toString() + ';',
+        'const _renderDotnet=' + _renderDotnet.toString() + ';',
+        'const _renderJavaSources=' + _renderJavaSources.toString() + ';',
+        'const _renderOffice=' + _renderOffice.toString() + ';',
+        'const _officeForm=' + _officeForm.toString() + ';',
+        'const _renderJsDeobf=' + _renderJsDeobf.toString() + ';',
+        'const _pyModule=' + _pyModule.toString() + ';',
+        'const _renderPython=' + _renderPython.toString() + ';',
       ].join('\n').replace(/<\/script>/gi, '<\\/script>');
 
       const _popHtml = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -6668,7 +7363,7 @@
       if (onStep) onStep('results…');
       const resp = await fetch('/query', {
         method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({query:'kind == "domain" OR kind == "ip"', case_id: caseId, full: true})
+        body: JSON.stringify({query:'kind == "domain" OR kind == "ip" OR kind == "file"', case_id: caseId, full: true})
       });
       if (!resp.ok) throw new Error('Failed to fetch results');
       const results = await resp.json();
@@ -7754,7 +8449,40 @@
             const entHtml=entKeys.length?`<details style="margin:.16rem 0"><summary style="font-size:.6rem;color:#64748b;cursor:pointer;padding:.12rem .4rem;background:#f8fafc;border-radius:3px;list-style:none;display:flex;gap:.4rem">Entitlements <b style="color:var(--accent)">${entKeys.length}</b></summary><div style="padding:.2rem .4rem;max-height:140px;overflow:auto;background:#fff;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 3px 3px">${entKeys.slice(0,20).map(k=>{const v=ents[k],vStr=typeof v==='boolean'?(v?'true':'false'):typeof v==='string'?v:JSON.stringify(v);return`<div style="font-size:.55rem;padding:.04rem 0;border-bottom:1px solid #f1f5f9;display:flex;gap:.4rem"><span style="font-family:monospace;color:var(--accent);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${E(k)}</span><span style="color:#334155;flex-shrink:0;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${E(vStr.slice(0,80))}</span></div>`}).join('')}${entKeys.length>20?`<div style="font-size:.54rem;color:#94a3b8;margin-top:.12rem">…and ${entKeys.length-20} more</div>`:''}</div></details>`:'';
             return`<details open style="margin-top:.4rem"><summary style="cursor:pointer;padding:.2rem .45rem;background:#f0f9ff;border-radius:4px;border:1px solid #7dd3fc;list-style:none;display:flex;align-items:center;gap:.35rem"><span style="font-size:.58rem;font-weight:700;color:#0284c7;border:1px solid #7dd3fc;padding:.02rem .25rem;border-radius:3px;flex-shrink:0">IPA</span><span style="font-size:.63rem;font-weight:600;color:#0369a1">iOS App Analysis</span></summary><div style="padding:.3rem .45rem;background:#f8fafc;border:1px solid #bae6fd;border-top:none;border-radius:0 0 4px 4px">${ipaRows?`<table style="border-collapse:collapse;font-size:.62rem;width:100%;margin-bottom:.35rem">${ipaRows}</table>`:''}${fwHtml}${entHtml}</div></details>`;
           })():(e.file_type==='ipa'&&e.ipa?.error)?`<div style="color:#ef4444;font-size:.62rem;margin-top:.4rem;padding:.2rem .45rem;background:#fef2f2;border-radius:4px;border:1px solid #fecaca">⚠ IPA error: ${E(String(e.ipa.error))}</div>`:'';
-          return `<div class="efa-blk"><div class="efa-path">${E(e.path||e.url||'')}</div>${tbl(null,rows)}${hexBlock}${dieBlock}${ddvBlock}${apkBlock}${ipaBlock}</div>`;
+          // Reversing tools: what each one found, with the recovered sources folded.
+          const CAP_ITEMS = 40, CAP_SRC = 60000;
+          const tagS = (t,c) => `<span style="font-size:.55rem;font-weight:700;color:${c};border:1px solid ${c}66;padding:.02rem .25rem;border-radius:3px;margin-right:.25rem">${E(t)}</span>`;
+          const srcList = (items, nameOf, noteOf) => items.slice(0,CAP_ITEMS).map(it => `<details style="margin:.14rem 0"><summary style="font-size:.6rem;color:#0f172a;cursor:pointer;padding:.12rem .4rem;background:#f8fafc;border-radius:3px;font-family:monospace">${E(nameOf(it))}${noteOf&&noteOf(it)?` <span style="color:#94a3b8">${E(noteOf(it))}</span>`:''}</summary><pre class="fpre"><code>${E(String(it.source||'').slice(0,CAP_SRC))}${String(it.source||'').length>CAP_SRC?'\n[... cut in the report]':''}</code></pre></details>`).join('') + (items.length>CAP_ITEMS?`<div style="font-size:.58rem;color:#94a3b8">${items.length-CAP_ITEMS} more not shown in the report</div>`:'');
+          const toolBlock = (label, color, title, inner) => `<details open style="margin-top:.4rem"><summary style="cursor:pointer;padding:.2rem .45rem;background:#f8fafc;border-radius:4px;border:1px solid #e2e8f0;list-style:none;display:flex;align-items:center;gap:.35rem;font-size:.63rem;color:#334155">${tagS(label,color)}${title}</summary><div style="padding:.3rem .45rem">${inner}</div></details>`;
+          const kv = pairs => tbl(null, pairs.map(([k,v]) => row2(k, Array.isArray(v) ? v.join(', ') : v)).join(''));
+          const originTags = (e.uploaded?tagS('IMPORTED','#0891b2'):'') + (e.embedded_in?tagS('EMBEDDED in '+e.embedded_in,'#d97706'):'');
+          const officeBlock = (e.office&&e.office.status==='ok') ? (()=>{
+            const of=e.office, kw = l => (l||[]).map(x=>x.keyword).filter(Boolean);
+            const risky=(of.indicators||[]).filter(i=>['high','medium','warning'].includes(String(i.risk||'').toLowerCase())).map(i=>`${i.name}: ${i.value}`);
+            const inner = kv([['Container',of.container],['Risk indicators',risky],['Auto-run triggers',kw(of.auto_exec)],['Suspicious keywords',kw(of.suspicious)],['Addresses and files in macros',kw(of.iocs)],['Decoded strings',kw(of.decoded_strings).slice(0,30)],['External links',(of.external_links||[]).map(l=>`${l.type}: ${l.target}`)],['DDE links',of.dde||[]],['Embedded objects',(of.objects||[]).map(o=>`${o.kind}${o.name?' '+o.name:''}${o.sha256?' ('+o.sha256+')':''}`)],['VBA stomping',of.vba_stomping?'yes: the stored source may not match the compiled code':'']])
+              + srcList(of.macros||[], mc=>mc.name, mc=>`${mc.lines||0} lines${mc.xlm?', Excel 4':''}`);
+            return toolBlock('DOC','#ea580c',`Document analysis (oletools): ${(of.macros||[]).length} macro${(of.macros||[]).length===1?'':'s'}`, inner);
+          })() : '';
+          const jsBlock = (e.jsdeobf&&e.jsdeobf.status==='ok') ? (()=>{
+            const js=e.jsdeobf, ni=js.new_indicators||{};
+            const inner = kv([['Result',js.changed?'deobfuscated':'nothing to undo, formatted only'],['Steps that changed the script',(js.steps||[]).filter(x=>x.changed).map(x=>x.name)],['String decoder',js.sandbox?`evaluated in an isolated V8 instance (${js.sandbox_calls||0} call(s))`:'not evaluated (static only)'],['Bundle',js.bundle?`${js.bundle}, ${js.module_count} modules`:''],['Hidden by the obfuscation',[...(ni.urls||[]),...(ni.ips||[])]]])
+              + srcList([{path:'Cleaned source',source:js.source,lines:js.lines}, ...(js.modules||[])], md=>md.path, md=>`${md.lines||0} lines`);
+            return toolBlock('JS','#65a30d','JavaScript deobfuscation (webcrack, js-beautify)', inner);
+          })() : '';
+          const pyBlock = (e.python&&e.python.status==='ok') ? (()=>{
+            const py=e.python, q = md => md.bytecode?'bytecode only':md.partial?'partial source':'source';
+            const inner = kv([['Kind',py.kind],['Python version',py.python_version],['PyInstaller',py.pyinstaller_version],['Entry points',py.entry_points||[]],['Protections',py.protections||[]],['Bundled libraries',py.library_count],['Not decompiled',(py.not_decompiled||[]).length||'']])
+              + srcList(py.modules||[], md=>md.path, md=>`${md.group||''}, ${q(md)}, ${md.tool||''}`);
+            return toolBlock('PY','#ca8a04',`Python decompilation: ${(py.modules||[]).length} module${(py.modules||[]).length===1?'':'s'}`, inner);
+          })() : '';
+          const dnBlock = (e.dotnet&&e.dotnet.status==='ok') ? (()=>{
+            const dn=e.dotnet;
+            const inner = kv([['Obfuscator',dn.obfuscator||'none detected'],['Cleaned with',dn.deobfuscated?dn.deobfuscator:''],['Assembly',dn.assembly],['Framework',dn.framework],['Classes',dn.total_classes],['References',(dn.references||[]).slice(0,30)],['Resources',(dn.resources||[]).slice(0,30).map(x=>x.name||x.path||x)]])
+              + srcList(dn.classes||[], cl=>cl.path, cl=>`${cl.lines||0} lines`);
+            return toolBlock('.NET','#0284c7','.NET decompilation (ILSpy)', inner);
+          })() : '';
+          const jarBlock = (e.jadx&&e.jadx.status==='ok') ? toolBlock('JADX','#d97706',`Java decompilation: ${e.jadx.total_classes||0} classes`, srcList(e.jadx.classes||[], cl=>cl.path)) : '';
+          return `<div class="efa-blk"><div class="efa-path">${originTags}${E(e.path||e.url||'')}</div>${tbl(null,rows)}${hexBlock}${dieBlock}${ddvBlock}${apkBlock}${ipaBlock}${officeBlock}${jsBlock}${pyBlock}${dnBlock}${jarBlock}</div>`;
         }).join('');
       };
 
@@ -7794,6 +8522,7 @@
             ${sc?`<span class="bsc ${scCls}">${sc}</span>`:''}
             ${cfBadge}
             ${r.kind==='ip'?'<span class="bkind">IP</span>':''}
+            ${r.kind==='file'?`<span class="bkind" style="background:#0891b2">IMPORTED FILE</span>${r.related_domain?`<span class="bkind" style="background:#64748b">from ${E(r.related_domain)}</span>`:''}`:''}
             ${(r.target||'').endsWith('.onion')?'<span class="bkind" style="background:var(--accent)">.onion</span>':''}
             ${r.is_private?'<span class="bkind" style="background:#6b7280">Private</span>':''}
           </div>
@@ -8035,6 +8764,7 @@ pre.hx-drag-asc .hxh{user-select:none;pointer-events:none}
     <div class="sc"><div class="sv w">${results.length}</div><div class="sl">Targets</div></div>
     <div class="sc"><div class="sv b">${domains.length}</div><div class="sl">Domains</div></div>
     <div class="sc"><div class="sv b">${ips.length}</div><div class="sl">IP Addresses</div></div>
+    ${results.some(r=>r.kind==='file')?`<div class="sc"><div class="sv b">${results.filter(r=>r.kind==='file').length}</div><div class="sl">Imported files</div></div>`:''}
     <div class="sc"><div class="sv g">${ok200}</div><div class="sl">Live (HTTP 200)</div></div>
     <div class="sc"><div class="sv a">${redirects}</div><div class="sl">Redirects</div></div>
     <div class="sc"><div class="sv r">${httpErrors}</div><div class="sl">HTTP Errors</div></div>

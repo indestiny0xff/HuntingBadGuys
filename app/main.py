@@ -26,8 +26,10 @@ from .routes import (
     analysis,
     api_docs,
     blog,
+    browse,
     export,
     extraction,
+    files,
     graph,
     llm,
     pages,
@@ -37,7 +39,7 @@ from .routes import (
 from .routes import iam as iam_routes
 from .routes import reviews as review_routes
 from .routes.analysis import _VOLATILE_HEADERS, _stable_headers_hash  # noqa: F401 (test imports)
-from .services import alert_svc, geoip_svc, screenshot_svc
+from .services import alert_svc, browse_svc, geoip_svc, screenshot_svc
 from .state import _stores, _target_indexes, _user_alerts  # noqa: F401 (test imports)
 
 configure_logging()
@@ -142,6 +144,7 @@ async def lifespan(app: FastAPI):
     finally:
         scheduler.cancel()
         geoip_refresh.cancel()
+        await browse_svc.close_all()
         await browser.stop()
         await db.close_db()
 
@@ -168,6 +171,8 @@ app.include_router(alerts.router)
 app.include_router(admin.router)
 app.include_router(extraction.router)
 app.include_router(graph.router)
+app.include_router(browse.router)
+app.include_router(files.router)
 app.include_router(export.router)
 app.include_router(llm.router)
 app.include_router(iam_routes.router)

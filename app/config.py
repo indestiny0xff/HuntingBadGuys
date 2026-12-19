@@ -90,6 +90,28 @@ class Settings(BaseSettings):
     max_binary_mb: int = 100
     # Seconds radare2 may spend analysing one binary (disassembly view, reverser agent).
     disasm_timeout: int = 180
+    # .NET files: deobfuscation (de4dot, .NET Reactor Slayer) and C# decompilation (ILSpy).
+    dotnet_enabled: bool = True
+    # PyInstaller programs and .pyc files: unpacking (pyinstxtractor-ng) and
+    # decompilation (uncompyle6, pycdc).
+    pyinst_enabled: bool = True
+    # Office and RTF documents: macros, indicators, embedded objects (oletools).
+    office_enabled: bool = True
+    office_timeout: int = 120
+    office_memory_mb: int = 2048
+    # JavaScript deobfuscation. The sandbox lets the deobfuscator evaluate the
+    # script's own string-decoding functions inside an isolated V8 instance
+    # (no file, network, process or host access); false keeps it purely static.
+    jsdeobf_enabled: bool = True
+    jsdeobf_sandbox: bool = True
+    jsdeobf_timeout: int = 90
+    jsdeobf_memory_mb: int = 512
+    # Seconds the Python tools may spend on one file, all steps together.
+    pyinst_timeout: int = 240
+    # Seconds the .NET tools may spend on one file, all steps together.
+    dotnet_timeout: int = 240
+    # Managed memory each .NET tool may use, in megabytes.
+    dotnet_memory_mb: int = 1024
     max_targets_per_request: int = 50
     # Allow scanning private / loopback / link-local addresses (SSRF guard off).
     allow_private_targets: bool = False
@@ -97,6 +119,12 @@ class Settings(BaseSettings):
     user_agents: str = ""
     # SOCKS proxy for .onion targets and the "random exit IP" option.
     tor_proxy: str = "socks5://127.0.0.1:9050"
+    # Live browsing of a scanned site through the server's headless browser.
+    browse_enabled: bool = True
+    browse_max_sessions: int = 2
+    browse_max_minutes: int = 5
+    browse_idle_seconds: int = 60
+    browse_jpeg_quality: int = 60
     # Host Intelligence Gathering (Tor-routed port/service probe for IP scans).
     hig_enabled: bool = True
     # Playwright stealth patches for screenshots.

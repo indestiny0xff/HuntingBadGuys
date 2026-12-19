@@ -81,6 +81,100 @@ def _die_detections(entry: dict) -> list[str]:
     return out
 
 
+def _python_quality(module: dict) -> str:
+    if module.get("bytecode"):
+        return "bytecode only"
+    return "partial source" if module.get("partial") else "source"
+
+
+def _office_summary(office: dict | None) -> dict | None:
+    """What the document tools found, without the macro sources."""
+    if not office or office.get("status") != "ok":
+        return None
+    risky = [
+        f"{i.get('name')}: {i.get('value')}"
+        for i in office.get("indicators") or []
+        if str(i.get("risk", "")).lower() in ("high", "medium", "warning")
+    ]
+    return {
+        "risk_indicators": risky or None,
+        "macros": [m.get("name") for m in office.get("macros") or []][:60] or None,
+        "auto_run": [a.get("keyword") for a in office.get("auto_exec") or []][:20] or None,
+        "suspicious_keywords": compact(
+            [f"{s.get('keyword')}: {s.get('description')}" for s in office.get("suspicious") or []],
+            40,
+            200,
+        )
+        or None,
+        "macro_iocs": compact([i.get("keyword") for i in office.get("iocs") or []], 40, 300)
+        or None,
+        "decoded_strings": compact(
+            [d.get("keyword") for d in office.get("decoded_strings") or []], 30, 300
+        )
+        or None,
+        "external_links": compact(office.get("external_links") or [], 20, 300) or None,
+        "dde": compact(office.get("dde") or [], 10, 300) or None,
+        "embedded_objects": [
+            o.get("entry_path") or o.get("name") or o.get("kind")
+            for o in office.get("objects") or []
+        ][:20]
+        or None,
+        "vba_stomping": office.get("vba_stomping") or None,
+    }
+
+
+def _js_summary(js: dict | None) -> dict | None:
+    if not js or js.get("status") != "ok":
+        return None
+    return {
+        "deobfuscated": bool(js.get("changed")),
+        "steps": [s.get("name") for s in js.get("steps") or [] if s.get("changed")],
+        "bundle": js.get("bundle"),
+        "modules": compact([m.get("path") for m in js.get("modules") or []], 80, 200) or None,
+        "indicators_found_after_cleaning": js.get("new_indicators") or None,
+        "lines": js.get("lines"),
+    }
+
+
+def _python_summary(python: dict | None) -> dict | None:
+    """What unpacking a PyInstaller program found, without the sources."""
+    if not python or python.get("status") != "ok":
+        return None
+    return {
+        "kind": python.get("kind"),
+        "python_version": python.get("python_version"),
+        "entry_points": python.get("entry_points"),
+        "protections": python.get("protections") or None,
+        "encrypted_archive": python.get("encrypted") or None,
+        "decompiled_modules": len(python.get("modules") or []),
+        "bundled_libraries": compact(
+            sorted(
+                {str(n).split("/")[0].removesuffix(".pyc") for n in python.get("libraries") or []}
+            ),
+            80,
+            60,
+        ),
+        "other_files": compact([f.get("path") for f in python.get("files") or []], 60, 120),
+    }
+
+
+def _dotnet_summary(dotnet: dict | None) -> dict | None:
+    """What the .NET tools reported, without the sources."""
+    if not dotnet or dotnet.get("status") != "ok":
+        return None
+    return {
+        "assembly": dotnet.get("assembly"),
+        "target_framework": dotnet.get("target_framework"),
+        "obfuscator": dotnet.get("obfuscator") or None,
+        "deobfuscated_with": dotnet.get("deobfuscator") or None,
+        "deobfuscation_notes": compact(dotnet.get("deobfuscation_notes") or [], 20, 200),
+        "static_only": "strings only the sample's own code can decrypt stay encrypted",
+        "decompiled_files": dotnet.get("total_classes"),
+        "references": compact(dotnet.get("references") or [], 60, 120),
+        "resources": compact(dotnet.get("resources") or [], 40, 160),
+    }
+
+
 def _disasm_summary(disasm: dict | None) -> dict | None:
     if not disasm:
         return None
@@ -124,6 +218,23 @@ def file_brief(entry: dict) -> dict:
             "manifest": compact(apk.get("manifest") or {}, 200, 40),
             "native_libs": [s.get("path") for s in apk.get("so_files") or []],
             "decompiled_classes": (apk.get("jadx") or {}).get("total_classes"),
+        }
+    if entry.get("is_office"):
+        out["office"] = _office_summary(entry.get("office") or {}) or {
+            "note": "Office or RTF document, not analysed yet (the DOC view of the file does it)"
+        }
+    if entry.get("script_kind"):
+        out["javascript"] = _js_summary(entry.get("jsdeobf") or {}) or {
+            "note": "script, not deobfuscated yet (the JS view of the file does it)"
+        }
+    if entry.get("is_pyinstaller") or entry.get("is_pyc") or entry.get("python"):
+        out["python"] = _python_summary(entry.get("python") or {}) or {
+            "note": "Python bytecode (PyInstaller program or .pyc), not unpacked yet "
+            "(the Python view of the file does it)"
+        }
+    if entry.get("is_dotnet"):
+        out["dotnet"] = _dotnet_summary(entry.get("dotnet") or {}) or {
+            "note": "managed .NET file, not decompiled yet (the .NET view of the file does it)"
         }
     if entry.get("ipa"):
         ipa = entry["ipa"]
@@ -219,9 +330,24 @@ def file_digest(entry: dict, sub_path: str | None, budget: int) -> dict:
         }
         if any(hidden.values()):
             out["obfuscation_hints"] = hidden
-    jadx = (entry.get("apk") or {}).get("jadx") or {}
+    jadx = (entry.get("apk") or {}).get("jadx") or entry.get("jadx") or {}
     if jadx.get("classes"):
         out["java_classes"] = compact([c.get("path") for c in jadx["classes"]], 200, 300)
+    python = entry.get("python") or {}
+    if python.get("modules"):
+        out["python"] = _python_summary(python)
+        out["python_modules"] = compact(
+            [
+                f"{m.get('path')} [{m.get('group')}, {_python_quality(m)}]"
+                for m in python["modules"]
+            ],
+            120,
+            200,
+        )
+    dotnet = entry.get("dotnet") or {}
+    if dotnet.get("classes"):
+        out["dotnet"] = _dotnet_summary(dotnet)
+        out["dotnet_classes"] = compact([c.get("path") for c in dotnet["classes"]], 200, 300)
     return out
 
 

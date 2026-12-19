@@ -73,8 +73,19 @@ test('pages without their own navigation get a way back', () => {
   for (const path of ['/docs', '/redoc', '/api/results/1/report', '/blogger']) {
     assert.equal(policy.needsBackButton(server, server + path), true, path);
   }
-  for (const path of ['/', '/app', '/app/', '/public', '/intel', '/admin', '/login', '/blog', '/blog/post']) {
+  for (const path of ['/', '/app', '/app/', '/files', '/files?import=abc', '/public', '/intel', '/admin', '/login', '/blog', '/blog/post']) {
     assert.equal(policy.needsBackButton(server, server + path), false, path);
   }
   assert.equal(policy.needsBackButton(server, 'https://example.com/docs'), false);
+});
+
+test('the Files page and its links stay inside the app window', () => {
+  const server = 'http://192.168.1.20:8457';
+  for (const path of ['/files', '/files?import=6839', '/app?open=7e5f0eaa', '/docs#files']) {
+    assert.equal(policy.isSameServer(server, server + path), true, path);
+    assert.equal(policy.isAppPage(server, server + path), true, path);
+  }
+  // A file dropped beside the drop box must not take the window anywhere.
+  assert.equal(policy.isSameServer(server, 'file:///C:/samples/a.exe'), false);
+  assert.equal(policy.isExternalWebLink('file:///C:/samples/a.exe'), false);
 });

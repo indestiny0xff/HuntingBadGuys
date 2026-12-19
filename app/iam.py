@@ -52,7 +52,10 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "report.review": ("Write", "Review a report and approve it for publication"),
     "report.publish": ("Write", "Publish or unpublish a report on the public blog"),
     "alert.manage": ("Write", "Create and delete alert rules"),
-    "scan.run": ("Execute", "Scan targets, extract indicators, analyse and disassemble files"),
+    "scan.run": (
+        "Execute",
+        "Scan targets, extract indicators, analyse and disassemble files, browse a site live",
+    ),
     "probe.run": ("Execute", "Run host probes (active port and service scanning)"),
     "llm.run": ("Execute", "Start AI agent runs"),
     "team.manage": ("Manage", "Add or remove team members and assign their roles"),

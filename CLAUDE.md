@@ -61,6 +61,11 @@ per user with cases, reports, alerts, a public feed and a blog. Single
 - `static/access.js` adapts the app to the caller's permissions (hidden
   buttons, team picker, review panel, editor lock, activity); styles live in
   `static/assistant.css`. The server check is always the source of truth.
+- `app/services/browse_svc.py` + `app/routes/browse.py` + `static/browse.html`
+  are live browsing: one isolated browser context per session, the viewer
+  polls `/browse/<id>/frame` for JPEG pictures and posts input events. Every
+  request of the page goes through `is_safe_host`; never add an event that
+  lets the viewer send a free URL, a file or script to the page.
 - `static/assistant.js` + `static/assistant.css` (served by `/static/<name>`)
   hold the Assistant drawer, the Guide checklist and the tour; `index.html`
   only carries the `HBGAI.*` entry-point buttons.
@@ -92,6 +97,40 @@ per user with cases, reports, alerts, a public feed and a blog. Single
 - Secrets only via `HUNTER_*` environment variables; nothing operator-specific
   in the repository. `scripts/` is gitignored except the allow-listed files.
 - Version lives in `pyproject.toml`; update `CHANGELOG.md` with every change.
-- Tool pins (Playwright, radare2, JADX, Detect-It-Easy, Temurin) are Dockerfile
+- `app/services/dotnet_svc.py` is .NET reversing: de4dot detects and cleans,
+  .NET Reactor Slayer cleans .NET Reactor, ILSpy decompiles to C#. The sample
+  is never executed: de4dot only gets `--default-strtyp static`, and the
+  Dockerfile builds Reactor Slayer with the line that loads the sample into
+  its runtime replaced (the build fails if that line moves). Keep both when
+  changing a pin; `tests/test_dotnet.py` checks them.
+- `app/routes/files.py` is file import; the Files page is `static/index.html`
+  served at `/files` in its `files-mode` layout (`filesInit`, the
+  `#files-panel` sidebar), so the file view and the Assistant are the app's
+  own. An upload is stored as `efa` entries built by `efa_svc.analyse_bytes`,
+  each with `uploaded`, `import_id`, `imported_at`, `import_name`: inside the
+  scanned domain's result when the import names one (paths under
+  `/imported/`, kept on rescan), else in a private result of kind `file`.
+  Code that walks results by `kind` must expect `file` (no site, no DNS).
+  Uploads are never executed and never public; zips are opened in memory
+  with pyzipper.
+- `app/services/office_svc.py` runs `office_worker.py` (oletools) in its own
+  process with a bare environment and limits; the worker imports nothing from
+  the app. Embedded objects come back as new `efa` entries (`embedded_in`).
+- `app/services/jsdeobf_svc.py` is JavaScript deobfuscation: js-beautify
+  unpackers, webcrack through `docker/jsdeobf.mjs`, constant folding. The
+  sample is never run as a program. The only evaluation allowed is webcrack's
+  string decoder inside an isolated-vm isolate created empty (nothing of the
+  host passed in), and only when `HUNTER_JSDEOBF_SANDBOX` is on; Node runs
+  with `--permission`. Keep both properties; `tests/test_office_js.py`
+  checks them.
+- `app/services/pyinst_svc.py` is Python reversing: pyinstxtractor-ng unpacks
+  a PyInstaller program, then uncompyle6 (Python 3.8 and older), pycdc, or the
+  pycdas bytecode listing gives each module, marked source / partial /
+  bytecode. The tools are GPL programs in their own environments under
+  `/opt/pytools`: start them, never import them. The unpacker writes files
+  named by the sample, so it always runs through `docker/pyjail.py` (writes
+  outside the working folder are refused).
+- Tool pins (Playwright, radare2, JADX, Detect-It-Easy, Temurin, ILSpy,
+  pyinstxtractor-ng, uncompyle6, webcrack) are Dockerfile
   `ARG`s updated by `scripts/update_deps.py`; keep the Playwright pin identical
   in `pyproject.toml`, `Dockerfile` and `.env.example`.

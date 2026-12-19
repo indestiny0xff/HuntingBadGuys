@@ -79,6 +79,7 @@ def build_case_graph(results: list[dict]) -> dict:
     # graph view can show the domain side, the IP side or both.
     seen_by: dict[str, set[str]] = {}
     current = {"kind": "domain"}
+    imported: list[dict] = []
 
     def _node(nid: str, label: str, group: str, meta: dict) -> None:
         if nid not in nodes:
@@ -96,6 +97,9 @@ def build_case_graph(results: list[dict]) -> dict:
         target = r.get("target", "")
         rid = r.get("_id", target)
         kind = r.get("kind", "domain")
+        if kind == "file":  # imported samples are linked once every domain is known
+            imported.append(r)
+            continue
         current["kind"] = "ip" if kind == "ip" else "domain"
 
         # ── GeoIP helper (shared between domain A-records and standalone IPs) ──
@@ -465,6 +469,36 @@ def build_case_graph(results: list[dict]) -> dict:
                     ptr_nid = f"ptr_{hostname[:50]}"
                     _node(ptr_nid, hostname[:28], "ptr", {"PTR": hostname, "IP": target})
                     _edge(ip_nid, ptr_nid, "PTR", dashes=True)
+
+    # Imported samples: one node per import, tied to the domain it was linked to
+    # (the scanned result of that domain when the case has one).
+    current["kind"] = "domain"
+    by_target = {
+        str(r.get("target", "")).lower(): r.get("_id")
+        for r in results
+        if r.get("kind") == "domain" and r.get("_id") in nodes
+    }
+    for r in imported:
+        rid = r.get("_id", "")
+        fnid = f"import_{rid}"
+        names = [str(e.get("path", "")).lstrip("/") for e in r.get("efa") or []]
+        _node(
+            fnid,
+            str(r.get("target", ""))[:28],
+            "file",
+            {
+                "File": r.get("target"),
+                "Imported": r.get("scanned_at"),
+                "SHA-256": r.get("sha256"),
+                "Files": ", ".join(names[:8]),
+                "result_id": rid,
+            },
+        )
+        domain = str(r.get("related_domain") or "").lower()
+        if domain:
+            dnid = by_target.get(domain) or f"linked_{domain}"
+            _node(dnid, domain, "domain", {"Domain": domain, "Note": "Linked by hand, not scanned"})
+            _edge(dnid, fnid, "sample")
 
     for nid, node in nodes.items():
         node["kinds"] = sorted(seen_by.get(nid, ()))

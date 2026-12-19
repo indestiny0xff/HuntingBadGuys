@@ -304,7 +304,15 @@ async def analyse_domain(
             # Scanned again outside any case: the result stays in its case.
             d["case_id"] = store[existing_id]["case_id"]
         if existing_id:
-            await blobs.delete(existing_id)  # the fresh result has no file analysis yet
+            # The fresh result has no file analysis yet, except the files that
+            # were imported by hand: those do not come from the scan.
+            old_efa = store.get(existing_id, {}).get("efa") or []
+            kept = [e for e in old_efa if e.get("uploaded")]
+            for e in old_efa:
+                if not e.get("uploaded"):
+                    await blobs.delete(existing_id, e.get("path"))
+            if kept:
+                d["efa"] = kept
         store[d["_id"]] = d
         index[d["target"]] = d["_id"]
         out.append(d)

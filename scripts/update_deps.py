@@ -4,7 +4,8 @@
 Covers:
   - Python packages      -> uv lock --upgrade (respects the ranges in pyproject.toml)
   - Playwright           -> pyproject.toml pin + Dockerfile base image + .env.example
-  - radare2, JADX, Detect-It-Easy, Temurin JRE -> Dockerfile ARG pins
+  - radare2, JADX, Detect-It-Easy, Temurin JRE, ILSpy,
+    pyinstxtractor-ng, uncompyle6 -> Dockerfile ARG pins
 
 Usage:
   python scripts/update_deps.py            # apply updates
@@ -84,6 +85,21 @@ def latest_die() -> str | None:
     return None
 
 
+def latest_ilspycmd() -> str | None:
+    """Newest stable ilspycmd on NuGet. de4dot and .NET Reactor Slayer are
+    pinned to a commit on purpose (the image builds them from source and
+    changes how Reactor Slayer treats the sample): update those by hand."""
+    data = _get_json("https://api.nuget.org/v3-flatcontainer/ilspycmd/index.json")
+    stable = [v for v in data.get("versions", []) if "-" not in v]
+    return max(stable, key=_version_key) if stable else None
+
+
+def _latest_pypi(package: str) -> str | None:
+    """Newest release on PyPI. pycdc is pinned to a commit (it has no
+    releases): update that one by hand."""
+    return _get_json(f"https://pypi.org/pypi/{package}/json")["info"]["version"]
+
+
 def latest_temurin() -> str | None:
     data = _get_json(
         "https://api.adoptium.net/v3/assets/latest/17/hotspot"
@@ -130,6 +146,30 @@ PINS = [
     ("JADX", "JADX_VERSION", latest_jadx, lambda v: set_arg("JADX_VERSION", v)),
     ("Detect-It-Easy", "DIE_VERSION", latest_die, lambda v: set_arg("DIE_VERSION", v)),
     ("Temurin JRE 17", "TEMURIN_VERSION", latest_temurin, lambda v: set_arg("TEMURIN_VERSION", v)),
+    (
+        "webcrack",
+        "WEBCRACK_VERSION",
+        lambda: _get_json("https://registry.npmjs.org/webcrack/latest")["version"],
+        lambda v: set_arg("WEBCRACK_VERSION", v),
+    ),
+    (
+        "pyinstxtractor-ng",
+        "PYINSTXTRACTOR_VERSION",
+        lambda: _latest_pypi("pyinstxtractor-ng"),
+        lambda v: set_arg("PYINSTXTRACTOR_VERSION", v),
+    ),
+    (
+        "uncompyle6",
+        "UNCOMPYLE6_VERSION",
+        lambda: _latest_pypi("uncompyle6"),
+        lambda v: set_arg("UNCOMPYLE6_VERSION", v),
+    ),
+    (
+        "ILSpy (ilspycmd)",
+        "ILSPYCMD_VERSION",
+        latest_ilspycmd,
+        lambda v: set_arg("ILSPYCMD_VERSION", v),
+    ),
 ]
 
 

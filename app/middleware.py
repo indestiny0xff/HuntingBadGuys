@@ -103,6 +103,10 @@ _NOCACHE = (
 # Cheap, authenticated status polls: the UI polls one per scanned IP every few
 # seconds, which would otherwise trip the per-IP limit on large batches.
 _RATE_LIMIT_EXEMPT = frozenset({("GET", "/analyse/ip/hig"), ("GET", "/health")})
+# Live browsing polls for pictures and posts input several times a second. The
+# session endpoints need a signed-in owner of a live session (a handful at
+# most on the instance), so they are not counted either.
+_RATE_LIMIT_EXEMPT_PREFIX = "/browse/"
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
@@ -128,7 +132,11 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         path = request.url.path
 
         # Rate limiting (loopback exempt: the in-container ingest job runs locally).
-        if ip not in ("127.0.0.1", "::1") and (request.method, path) not in _RATE_LIMIT_EXEMPT:
+        if (
+            ip not in ("127.0.0.1", "::1")
+            and (request.method, path) not in _RATE_LIMIT_EXEMPT
+            and not path.startswith(_RATE_LIMIT_EXEMPT_PREFIX)
+        ):
             limiter = _rl_auth if path.startswith("/auth/") else _rl_api
             if not limiter.allowed(ip):
                 log.warning("RATE_LIMIT ip=%s path=%s", ip, path)

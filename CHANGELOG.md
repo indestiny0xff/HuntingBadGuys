@@ -7,6 +7,68 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-20
+
+### Added
+
+- Files page (`Files` button before API, `/files`): a workspace to import a
+  sample and analyse it statically without scanning anything. The import
+  form, the analysis (same file view, tools and reverse agent as a file found
+  on a site), the assistant and the list of earlier imports are all on that
+  page. A password-protected zip is opened with the given password
+  (`infected` by default) and each file inside is analysed. Imports are
+  private, never executed and never reach the public feed.
+- An import can be linked to a project: given a domain that was scanned, its
+  files join that domain's File Analysis (marked IMPORTED, kept on rescan);
+  otherwise it becomes a FILE result of the chosen case, which can be created
+  in a folder on the spot, and shows in the case graph.
+- Office and RTF documents get a `DOC` section (oletools): risk indicators,
+  VBA and Excel 4 macro sources, auto-run triggers, suspicious keywords,
+  decoded strings, remote templates, DDE links and embedded objects, which
+  become files of their own. Parsed in a restricted process; no macro runs.
+  Settings `HUNTER_OFFICE_*`.
+- JavaScript deobfuscation: scripts and pages with inline scripts get a `JS`
+  section (webcrack, js-beautify and constant folding) that shows the cleaned
+  source, the modules of a bundle and the addresses the obfuscation was
+  hiding. The script is never run as a program; string decoders may be
+  evaluated in an isolated V8 instance without file, network or process
+  access (`HUNTER_JSDEOBF_SANDBOX`, on by default). Settings
+  `HUNTER_JSDEOBF_*`.
+- Case report: imports filed in the case are included, and every analysed file
+  shows what the document, JavaScript, Python, .NET and Java tools found, with
+  the recovered sources folded.
+- Detect-It-Easy runs on its own when a file is opened, for every kind of
+  file, instead of behind a button.
+- An import can be moved to a case from the Files page after it was imported,
+  and can never be made public.
+- Desktop app: the Files page keeps its own navigation, so the window adds no
+  second "Back to the app" button there.
+- The reverse agent reads macros and deobfuscated scripts
+  (`get_office_macro`, `get_deobfuscated_js`).
+- Java decompilation for more than APK: JAR, WAR, EAR, AAR, DEX and class
+  files get a `JADX` section and are decompiled on request.
+- Python reversing: a program packed with PyInstaller (or a `.pyc` file) gets
+  a `PY` section that unpacks it with pyinstxtractor-ng and decompiles the
+  entry scripts and the program's own modules with uncompyle6 or pycdc. Each
+  module is marked source, partial or bytecode only; bundled libraries are
+  listed and decompiled on request; PyArmor is detected and named. The
+  reverse agent reads the recovered Python. Nothing is executed, and the
+  unpacker cannot write outside its working folder. Settings `HUNTER_PYINST_*`.
+- .NET reversing: a .NET program found by file analysis gets a `.NET` section
+  that detects the obfuscator, cleans the file with de4dot or .NET Reactor
+  Slayer and decompiles it to C# with ILSpy, with the assembly name,
+  references and resources. The reverse agent reads the decompiled C#. The
+  file is never executed: cleaning is static only, so some strings can stay
+  encrypted. Settings `HUNTER_DOTNET_*`.
+- Live browsing: a Browse button on every result card and in the Screenshot
+  section opens the site in the server's sandboxed browser and shows it in a
+  viewer window. You click, scroll and type on pictures of the page, so
+  nothing from the site runs on your computer. Sessions are limited (two on
+  the instance, one per person, five minutes), downloads are blocked, the
+  page cannot reach private addresses, and the result keeps the pages visited
+  and the hosts contacted. Needs the scan permission; settings
+  `HUNTER_BROWSE_*`.
+
 ## [1.3.7] - 2026-12-18
 
 ### Changed
