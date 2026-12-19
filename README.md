@@ -846,13 +846,17 @@ Reverse engineering and file analysis
 - [Detect-It-Easy](https://github.com/horsicq/Detect-It-Easy): packer, compiler
   and file type identification.
 - [JADX](https://github.com/skylot/jadx) on [Eclipse Temurin](https://adoptium.net):
-  Android decompilation.
+  decompilation of Android apps and of Java files (JAR, WAR, AAR, DEX, class).
 - [UPX](https://github.com/upx/upx): unpacking UPX-packed binaries.
 - [oletools](https://github.com/decalage2/oletools): macros, indicators and
   embedded objects of Office and RTF documents.
 - [webcrack](https://github.com/j4k0xb/webcrack) and
   [js-beautify](https://github.com/beautifier/js-beautify): JavaScript
   deobfuscation and unpacking.
+- [isolated-vm](https://github.com/laverdet/isolated-vm): the empty V8
+  isolate in which webcrack decodes an obfuscator's strings.
+- [pyzipper](https://github.com/danifus/pyzipper): opening password-protected
+  sample archives, AES included.
 - [pyinstxtractor-ng](https://github.com/pyinstxtractor/pyinstxtractor-ng):
   unpacking PyInstaller programs.
 - [uncompyle6](https://github.com/rocky/python-uncompyle6) and
