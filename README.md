@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.4.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.4.1-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -76,7 +76,7 @@ with a small query language and organised into cases, reports and alerts.
 |---|---|
 | Domain scan | DNS (A/AAAA/MX/TXT/NS/CNAME/SOA), WHOIS, HTTP chain with per-hop headers and TLS, certificate transparency, root files with SHA-1 and MinHash, crawled files, screenshot with perceptual hash, GeoIP per address |
 | IP scan | ASN and prefix (RDAP, BGPView, Hurricane Electric), GeoIP, optional Tor-routed service and OS probe (nmap with `--reason`) |
-| Extraction | EFI: 65 IOC patterns (credentials, wallets, messaging handles, paste sites, tunnels). EFA: static analysis of APK, IPA, PE, ELF, PDF, Office, scripts; radare2 and Ghidra decompilation; Detect-It-Easy; JADX; .NET deobfuscation (de4dot, .NET Reactor Slayer) and C# decompilation (ILSpy); PyInstaller unpacking and Python decompilation (pyinstxtractor-ng, uncompyle6, pycdc); Java decompilation of JAR, WAR, AAR, DEX and class files (JADX); Office and RTF documents (oletools: macros, links, embedded objects); JavaScript deobfuscation (webcrack, js-beautify) |
+| Extraction | EFI: 65 IOC patterns (credentials, wallets, messaging handles, paste sites, tunnels). EFA: static analysis of APK, IPA, PE, ELF, PDF, Office, scripts; radare2 and Ghidra decompilation; Detect-It-Easy; JADX; .NET deobfuscation (de4dot, .NET Reactor Slayer) and C# decompilation (ILSpy); Go symbol recovery (GoReSym); PyInstaller unpacking and Python decompilation (pyinstxtractor-ng, uncompyle6, pycdc); Java decompilation of JAR, WAR, AAR, DEX and class files (JADX); Office and RTF documents (oletools: macros, links, embedded objects); JavaScript deobfuscation (webcrack, js-beautify) |
 | Files page | Import a sample without scanning anything: drop a file or a password-protected zip (`infected` by default), analyse it with every tool and the reverse agent on one page, reopen earlier imports, and link an import to a scanned domain, a case or a folder. Nothing imported is executed or published |
 | Dynamic | Network-traffic capture in a sandboxed browser where cross-origin requests are recorded and blocked |
 | Workflow | Folders, cases, team-shared CTI reports with markdown and STIX export, relationship graph, dashboard, alert rules with email notifications, public blog |
@@ -104,7 +104,7 @@ analysis, the assistant and the earlier imports all sit on one page.
 - **Analyse**: the same file view as a file found on a scanned site. Strings,
   hex and Detect-It-Easy for every file; disassembly and pseudo-code for
   executables; JADX for APK, JAR, WAR, AAR, DEX and class files; ILSpy with
-  de4dot and .NET Reactor Slayer for .NET; pyinstxtractor-ng with uncompyle6
+  de4dot and .NET Reactor Slayer for .NET; GoReSym for Go programs; pyinstxtractor-ng with uncompyle6
   and pycdc for PyInstaller programs and `.pyc` files; oletools for Office
   and RTF documents; webcrack and js-beautify for obfuscated JavaScript.
 - **Ask**: the AI button of a file hands it to the reverse agent, which reads
@@ -369,7 +369,7 @@ only the database: `docker compose up -d db` and set
 `HUNTER_DB_DSN=postgresql://hunter:<password>@localhost:5432/hunter`.
 
 Binary analysis tools (radare2, JADX, Detect-It-Easy, ILSpy, de4dot,
-.NET Reactor Slayer, pyinstxtractor-ng, uncompyle6, pycdc, webcrack, nmap, Tor)
+.NET Reactor Slayer, GoReSym, pyinstxtractor-ng, uncompyle6, pycdc, webcrack, nmap, Tor)
 are only installed in the Docker image; the corresponding features report "not
 available" when running outside it.
 
@@ -400,7 +400,7 @@ docker compose build --pull && docker compose up -d
 
 The script keeps the Playwright Python package and the Playwright base image on
 the same version, and updates radare2, JADX, Detect-It-Easy, the Temurin JRE
-ILSpy, pyinstxtractor-ng, uncompyle6 and webcrack. de4dot, .NET Reactor Slayer and pycdc
+ILSpy, GoReSym, pyinstxtractor-ng, uncompyle6 and webcrack. de4dot, .NET Reactor Slayer and pycdc
 are built from a pinned commit in the Dockerfile and are updated by hand.
 Commit the changed `pyproject.toml`, `uv.lock`, `Dockerfile` and `.env.example`.
 
@@ -861,6 +861,9 @@ Reverse engineering and file analysis
   unpacking PyInstaller programs.
 - [uncompyle6](https://github.com/rocky/python-uncompyle6) and
   [pycdc](https://github.com/zrax/pycdc): Python bytecode decompilation.
+- [GoReSym](https://github.com/mandiant/GoReSym) by Mandiant FLARE: function
+  names, packages, dependencies, types and strings of Go programs, stripped
+  ones included.
 - [ILSpy](https://github.com/icsharpcode/ILSpy): .NET decompilation to C#.
 - [de4dot](https://github.com/kant2002/de4dot) (maintained fork of the
   [original](https://github.com/de4dot/de4dot)): .NET deobfuscation.

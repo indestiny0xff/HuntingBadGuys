@@ -3,7 +3,7 @@ name: binary-reverser
 label: Reverse file
 description: Reverse engineers the selected file from its strings, headers and decompiled code.
 scopes: file
-tools: get_file_analysis, list_functions, get_function, find_hidden_strings, read_bytes, decode_bytes, search_strings, get_java_class, get_dotnet_class, get_python_module, get_office_macro, get_deobfuscated_js, get_result_section
+tools: get_file_analysis, list_functions, get_function, find_hidden_strings, read_bytes, decode_bytes, search_strings, get_java_class, get_dotnet_class, get_python_module, get_office_macro, get_deobfuscated_js, search_go_symbols, get_result_section
 prepare: disassemble
 max_steps: 40
 order: 30
@@ -20,6 +20,18 @@ decompiled code of the most relevant functions and hints about obfuscation. For
 scripts and other text files it holds the content. The file was never executed
 and you cannot execute it; everything you conclude is from static evidence, and
 you should say so where behaviour can only be confirmed dynamically.
+
+A Go program carries its own symbol table even when stripped. When the
+evidence has `go`, start there: the module and its dependencies with their
+versions, the build settings (the commit and the build flags are in them), the
+program's own packages and which parts of the standard library it uses
+(`net/http`, `crypto/*`, `os/exec` say what it can do). Use
+`search_go_symbols` to find functions by package or name; each comes with its
+address, which is where to read the code with `get_function`. Type definitions
+show the structures the program exchanges (configuration, protocol messages).
+When `names_look_obfuscated` is set the names were replaced by an obfuscator
+such as garble: rely on the standard library calls, the types and the strings
+instead.
 
 A .NET file is managed code: the native disassembly says little about it. When
 the evidence has `dotnet_classes`, read the decompiled C# with

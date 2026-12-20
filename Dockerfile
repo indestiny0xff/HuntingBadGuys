@@ -65,6 +65,8 @@ ARG DIE_VERSION=3.21
 ARG TEMURIN_VERSION=17.0.20.1+1
 ARG PYINSTXTRACTOR_VERSION=2026.7.3
 ARG UNCOMPYLE6_VERSION=3.9.3
+ARG GORESYM_VERSION=3.4.1
+ARG GORESYM_SHA256=a557124857f95a589f8ce3525119c2d18c7c7fc7c4225c92ff94e3effb38748d
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -142,6 +144,13 @@ RUN UV_PROJECT_ENVIRONMENT= uv venv -q /opt/pytools/unpack && \
     printf '#!/bin/sh\nexec /opt/pytools/decompile/bin/uncompyle6 "$@"\n' > /usr/local/bin/uncompyle6 && \
     chmod 755 /usr/local/bin/pyinstxtractor-ng /usr/local/bin/uncompyle6 /usr/local/bin/pycdc /usr/local/bin/pycdas && \
     chmod -R a+rX /opt/pytools
+
+# ── Go reversing: GoReSym (Mandiant FLARE), release binary checked by hash ───
+RUN curl -fsSL "https://github.com/mandiant/GoReSym/releases/download/v${GORESYM_VERSION}/GoReSym-linux.zip" -o /tmp/goresym.zip && \
+    echo "${GORESYM_SHA256}  /tmp/goresym.zip" | sha256sum -c - && \
+    python3 -c "import zipfile; zipfile.ZipFile('/tmp/goresym.zip').extract('GoReSym', '/usr/local/bin')" && \
+    chmod 755 /usr/local/bin/GoReSym && rm /tmp/goresym.zip && \
+    GoReSym -about | grep -q "v${GORESYM_VERSION}"
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \

@@ -47,6 +47,7 @@ HEAVY = frozenset(
         "content",
         "text_preview",
         "source",
+        "go_symbols",
     }
 )
 _CACHE_SIZE = 24  # full entries kept in memory (each can be several MB)

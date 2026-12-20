@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     jsdeobf_sandbox: bool = True
     jsdeobf_timeout: int = 90
     jsdeobf_memory_mb: int = 512
+    # Go programs: symbols, build information and types recovered with GoReSym.
+    go_enabled: bool = True
+    # Seconds GoReSym may spend on one file.
+    go_timeout: int = 120
     # Seconds the Python tools may spend on one file, all steps together.
     pyinst_timeout: int = 240
     # Seconds the .NET tools may spend on one file, all steps together.

@@ -494,6 +494,28 @@ async def run_efa_dotnet(
     return JSONResponse(result)
 
 
+@router.post("/results/{result_id}/efa/go")
+async def run_efa_go(
+    result_id: str,
+    path: str = QParam(...),
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """Recover the symbols of a Go program with GoReSym: Go version, module,
+    dependencies, build settings, functions, types and strings. The sample is
+    parsed, never executed."""
+    from ..services import go_svc
+
+    owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
+    entry = await _full_entry(r, result_id, path)
+    data = await _entry_bytes(result_id, path, entry)
+    result = await go_svc.analyse(data)
+    if result.get("status") == "ok":
+        entry["go"] = result
+        entry["is_go"] = True
+        await _store_entry(owner, r, result_id, entry)
+    return JSONResponse(result)
+
+
 async def _entry_bytes(result_id: str, path: str, entry: dict) -> bytes:
     """The whole file behind an analysed entry (400 when it was not kept)."""
     from ..services import disasm_svc

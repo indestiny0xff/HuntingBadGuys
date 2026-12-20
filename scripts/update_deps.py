@@ -85,6 +85,29 @@ def latest_die() -> str | None:
     return None
 
 
+_goresym_sha256: dict[str, str] = {}
+
+
+def latest_goresym() -> str | None:
+    """Newest GoReSym release. The hash GitHub publishes for its Linux archive
+    is remembered: the Dockerfile checks the download against it."""
+    for r in _releases("mandiant/GoReSym"):
+        if r["prerelease"]:
+            continue
+        for asset in r["assets"]:
+            digest = str(asset.get("digest") or "")
+            if asset["name"] == "GoReSym-linux.zip" and digest.startswith("sha256:"):
+                version = r["tag_name"].lstrip("v")
+                _goresym_sha256[version] = digest.split(":", 1)[1]
+                return version
+    return None
+
+
+def set_goresym(version: str) -> None:
+    set_arg("GORESYM_VERSION", version)
+    set_arg("GORESYM_SHA256", _goresym_sha256[version])
+
+
 def latest_ilspycmd() -> str | None:
     """Newest stable ilspycmd on NuGet. de4dot and .NET Reactor Slayer are
     pinned to a commit on purpose (the image builds them from source and
@@ -146,6 +169,7 @@ PINS = [
     ("JADX", "JADX_VERSION", latest_jadx, lambda v: set_arg("JADX_VERSION", v)),
     ("Detect-It-Easy", "DIE_VERSION", latest_die, lambda v: set_arg("DIE_VERSION", v)),
     ("Temurin JRE 17", "TEMURIN_VERSION", latest_temurin, lambda v: set_arg("TEMURIN_VERSION", v)),
+    ("GoReSym", "GORESYM_VERSION", latest_goresym, set_goresym),
     (
         "webcrack",
         "WEBCRACK_VERSION",

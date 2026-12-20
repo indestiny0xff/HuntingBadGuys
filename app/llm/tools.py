@@ -224,6 +224,16 @@ _SPECS: dict[str, dict[str, Any]] = {
             ["result_id", "path", "class_path"],
         ),
     },
+    "search_go_symbols": {
+        "description": "Search what GoReSym recovered from a Go program: function names with "
+        "their addresses, types and interfaces with their definition, source file paths and "
+        "embedded strings whose text contains the query (a package, a function, a word). "
+        "Start from the packages listed in go.packages.",
+        "parameters": _schema(
+            {"result_id": _RID, "path": _PATH, "query": {"type": "string"}},
+            ["result_id", "path", "query"],
+        ),
+    },
     "get_office_macro": {
         "description": "Source of one VBA or Excel 4 macro module of an Office document, by the "
         "name shown in office.macros.",
@@ -600,6 +610,23 @@ class Toolbox:
         elif mod.get("partial"):
             note = "# decompilation is incomplete: some blocks are missing or wrong\n"
         return note + ctx.clip_text(mod.get("source") or "", 30_000)
+
+    async def _search_go_symbols(self, args: dict) -> Any:
+        from ..services import go_svc
+
+        entry = await self._entry(args)
+        go = entry.get("go") or {}
+        if go.get("status") != "ok":
+            raise ToolFailure(
+                "No Go symbols for this file (the GO view of the file recovers them)."
+            )
+        query = str(args.get("query") or "").strip()
+        if len(query) < 2:
+            raise ToolFailure("Give at least two characters to search for.")
+        found = go_svc.search(go, query[:120], 60)
+        for item in found["types"]:
+            item["definition"] = ctx.clip_text(item.get("definition") or "", 800)
+        return found
 
     async def _get_dotnet_class(self, args: dict) -> Any:
         entry = await self._entry(args)

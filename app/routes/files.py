@@ -208,6 +208,7 @@ def _imports(owner: str, r: dict) -> dict[str, dict[str, Any]]:
                 "tags": [
                     tag
                     for tag, on in (
+                        ("Go", e.get("is_go")),
                         (".NET", e.get("is_dotnet")),
                         ("PyInstaller", e.get("is_pyinstaller")),
                         ("Python bytecode", e.get("is_pyc")),

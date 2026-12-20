@@ -16,7 +16,7 @@ import httpx
 
 from ..config import settings
 from ..security import ssrf_request_hook
-from . import dotnet_svc, jsdeobf_svc, office_svc, pyinst_svc
+from . import dotnet_svc, go_svc, jsdeobf_svc, office_svc, pyinst_svc
 
 log = logging.getLogger(__name__)
 
@@ -558,6 +558,9 @@ async def analyse_bytes(
         return result
     ext = _ext(path)
     file_type = result.get("file_type")
+    if file_type in ("pe", "elf", "binary") and go_svc.is_go(data):
+        result["is_go"] = True
+        result.setdefault("_raw", data)  # GoReSym needs the whole program
     office = "" if file_type in ("apk", "ipa", "jar") else office_svc.kind(data, ext)
     if office:
         result["is_office"] = office

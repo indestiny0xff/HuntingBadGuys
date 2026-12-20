@@ -158,6 +158,47 @@ def _python_summary(python: dict | None) -> dict | None:
     }
 
 
+def _go_summary(go: dict | None) -> dict | None:
+    """What GoReSym recovered from a Go program, without the long lists."""
+    if not go or go.get("status") != "ok":
+        return None
+    symbols = go.get("go_symbols") or {}
+    own = [f.get("name") for f in symbols.get("functions") or [] if f.get("group") == "main"]
+    return {
+        "go_version": go.get("go_version"),
+        "os_arch": f"{go.get('os') or '?'}/{go.get('arch') or '?'}",
+        "module": go.get("module") or None,
+        "main_version": go.get("main_version") or None,
+        "build_settings": compact(
+            [f"{s.get('key')}={s.get('value')}" for s in go.get("build_settings") or []], 30, 200
+        ),
+        "dependencies": compact(
+            [f"{d.get('path')} {d.get('version')}".strip() for d in go.get("dependencies") or []],
+            120,
+            160,
+        ),
+        "packages": compact(
+            [
+                f"{p.get('name')} [{p.get('group')}, {p.get('functions')} functions]"
+                for p in go.get("packages") or []
+            ],
+            120,
+            200,
+        ),
+        "standard_library_used": compact(
+            [p.get("name") for p in go.get("std_packages") or []], 150, 80
+        ),
+        "own_functions": compact(own, 150, 200) if own else None,
+        "counts": {
+            "functions": go.get("function_count"),
+            "own_functions": go.get("main_function_count"),
+            "types": go.get("type_count"),
+            "strings": go.get("string_count"),
+        },
+        "names_look_obfuscated": bool(go.get("names_look_obfuscated")) or None,
+    }
+
+
 def _dotnet_summary(dotnet: dict | None) -> dict | None:
     """What the .NET tools reported, without the sources."""
     if not dotnet or dotnet.get("status") != "ok":
@@ -231,6 +272,10 @@ def file_brief(entry: dict) -> dict:
         out["python"] = _python_summary(entry.get("python") or {}) or {
             "note": "Python bytecode (PyInstaller program or .pyc), not unpacked yet "
             "(the Python view of the file does it)"
+        }
+    if entry.get("is_go") or entry.get("go"):
+        out["go"] = _go_summary(entry.get("go") or {}) or {
+            "note": "Go program, symbols not recovered yet (the GO view of the file does it)"
         }
     if entry.get("is_dotnet"):
         out["dotnet"] = _dotnet_summary(entry.get("dotnet") or {}) or {
@@ -344,6 +389,8 @@ def file_digest(entry: dict, sub_path: str | None, budget: int) -> dict:
             120,
             200,
         )
+    if (entry.get("go") or {}).get("status") == "ok":
+        out["go"] = _go_summary(entry["go"])
     dotnet = entry.get("dotnet") or {}
     if dotnet.get("classes"):
         out["dotnet"] = _dotnet_summary(dotnet)

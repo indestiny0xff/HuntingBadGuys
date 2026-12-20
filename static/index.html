@@ -6095,6 +6095,98 @@
       return h + `</div>`;
     }
 
+    // ── Go: symbols recovered by GoReSym ─────────────────────────────────────
+    function _goRows(goId, kind, query) {
+      const go = (window._goStore || {})[goId] || {}, sym = go.go_symbols || {};
+      const q = String(query || '').toLowerCase(), LIMIT = 300;
+      const grp = {main: '#4ade80', dependency: '#38bdf8', other: '#94a3b8'};
+      const src = kind === 'types' ? (sym.types || []).concat(sym.interfaces || []) : (sym[kind] || []);
+      const textOf = it => kind === 'files' ? String(it) : (kind === 'strings' ? it.text : it.name) || '';
+      const hits = q ? src.filter(it => textOf(it).toLowerCase().includes(q)) : src;
+      if (!hits.length) return `<div style="font-size:.62rem;color:var(--dim);padding:.2rem .3rem">Nothing matches</div>`;
+      const dot = g => `<span title="${esc(g || '')}" style="display:inline-block;width:.42rem;height:.42rem;border-radius:50%;background:${grp[g] || grp.other};margin-right:.35rem;flex-shrink:0"></span>`;
+      const row = 'font-size:.62rem;font-family:var(--mono);padding:.1rem .3rem;display:flex;align-items:center;gap:.4rem;border-bottom:1px solid var(--border)';
+      const addr = a => a ? `<span style="color:var(--muted);flex-shrink:0;min-width:5.5rem">${esc(a)}</span>` : '';
+      let h = hits.slice(0, LIMIT).map(it => {
+        if (kind === 'functions') return `<div style="${row}">${dot(it.group)}${addr(it.start)}<span style="color:var(--text);word-break:break-all">${esc(it.name)}</span></div>`;
+        if (kind === 'files') return `<div style="${row}"><span style="color:var(--text);word-break:break-all">${esc(it)}</span></div>`;
+        if (kind === 'strings') return `<div style="${row}">${addr(it.va)}<span style="color:var(--text);word-break:break-all;white-space:pre-wrap">${esc(it.text)}</span></div>`;
+        return `<details style="border-bottom:1px solid var(--border)"><summary style="${row};border:0;cursor:pointer">${dot(it.group)}<span style="color:var(--muted);flex-shrink:0;min-width:4.5rem">${esc(it.kind || '')}</span><span style="color:var(--cyan);word-break:break-all">${esc(it.name)}</span></summary><pre style="font-size:.6rem;font-family:var(--mono);white-space:pre-wrap;background:var(--surf3);padding:.35rem;margin:0;color:var(--text);line-height:1.45">${esc(it.definition || '')}</pre></details>`;
+      }).join('');
+      if (hits.length > LIMIT) h += `<div style="font-size:.6rem;color:var(--muted);padding:.2rem .3rem">${LIMIT} of ${hits.length} shown: type in the filter to narrow down</div>`;
+      return h;
+    }
+
+    function _goFilter(goId, kind, input) {
+      const box = document.getElementById(goId + '-' + kind);
+      if (box) box.innerHTML = _goRows(goId, kind, input.value);
+    }
+
+    function _renderGo(goId, go) {
+      if (!go || go.status !== 'ok') {
+        return `<div style="color:var(--red);font-size:.67rem">${esc((go && go.error) || 'Go analysis failed')}</div>`;
+      }
+      (window._goStore = window._goStore || {})[goId] = go;
+      const sym = go.go_symbols || {};
+      const tag = (label, value, col) => value
+        ? `<span style="display:inline-flex;align-items:center;gap:.25rem;font-size:.62rem;font-family:var(--mono);padding:.1rem .35rem;background:${col}11;border:1px solid ${col}44;border-radius:3px"><span style="font-size:.52rem;color:${col};font-weight:700;text-transform:uppercase">${label}</span>${esc(String(value))}</span>` : '';
+      const setting = k => ((go.build_settings || []).find(x => x.key === k) || {}).value || '';
+      let h = `<div style="display:flex;flex-wrap:wrap;gap:.25rem;padding:.15rem 0">
+        ${tag('Go', go.go_version, '#22d3ee')}${tag('Target', (go.os || '?') + '/' + (go.arch || '?'), '#94a3b8')}
+        ${tag('Module', go.module, '#4ade80')}${tag('Version', go.main_version, '#94a3b8')}
+        ${tag('Commit', setting('vcs.revision').slice(0, 12), '#fbbf24')}${tag('Built', setting('vcs.time'), '#94a3b8')}
+        ${tag('Functions', go.function_count + ' + ' + go.std_function_count + ' std', '#38bdf8')}</div>`;
+      if (go.names_look_obfuscated) {
+        h += `<div style="font-size:.64rem;color:var(--amber);padding:.15rem 0">No module name and no package of the program itself: the names were probably replaced by an obfuscator (garble). The standard library calls, the types and the strings remain useful.</div>`;
+      }
+      if (!sym.functions) {
+        h += `<div style="font-size:.62rem;color:var(--dim);padding:.15rem 0">Open the file again to load the function, type and string lists.</div>`;
+      }
+      const table = (title, rows, open) => rows && rows.length
+        ? `<details style="margin:.15rem 0"${open ? ' open' : ''}><summary style="font-size:.62rem;color:var(--muted);cursor:pointer">${title} (${rows.length})</summary><div style="font-size:.6rem;font-family:var(--mono);color:var(--dim);padding:.2rem .3rem;line-height:1.55;max-height:260px;overflow:auto">${rows.join('<br>')}</div></details>` : '';
+      const col = {main: '#4ade80', dependency: '#38bdf8', other: '#94a3b8'};
+      h += table('Build settings', (go.build_settings || []).map(x => `<span style="color:var(--muted)">${esc(x.key)}</span> = <span style="color:var(--text)">${esc(x.value)}</span>`));
+      h += table('Dependencies', (go.dependencies || []).map(d => `<span style="color:var(--text)">${esc(d.path)}</span> <span style="color:var(--cyan)">${esc(d.version)}</span>${d.replaced_by ? ` <span style="color:var(--amber)">replaced by ${esc(d.replaced_by)}</span>` : ''}`), true);
+      h += table('Packages of the program and its dependencies', (go.packages || []).map(p => `<span style="color:${col[p.group] || col.other}">${esc(p.name)}</span> <span style="color:var(--muted)">${p.functions} functions, ${esc(p.group)}</span>`), true);
+      h += table('Standard library used', (go.std_packages || []).map(p => `<span style="color:var(--text)">${esc(p.name)}</span> <span style="color:var(--muted)">${p.functions}</span>`));
+      const browser = (kind, title, count, hint) => {
+        const have = kind === 'types' ? (sym.types || []).length + (sym.interfaces || []).length : (sym[kind] || []).length;
+        if (!have) return '';
+        return `<details style="margin:.15rem 0"><summary style="font-size:.62rem;color:var(--muted);cursor:pointer">${title} (${count})</summary>
+          <input type="text" autocomplete="off" placeholder="${hint}" oninput="_goFilter('${goId}','${kind}',this)"
+            style="width:100%;box-sizing:border-box;font-size:.63rem;padding:.2rem .38rem;border:1px solid var(--border);border-radius:3px;background:var(--surf2);color:var(--text);margin:.3rem 0">
+          <div id="${goId}-${kind}" style="max-height:420px;overflow:auto;border:1px solid var(--border);border-radius:3px">${_goRows(goId, kind, '')}</div></details>`;
+      };
+      h += browser('functions', 'Functions', go.function_count, 'Filter functions by package or name…');
+      h += browser('types', 'Types and interfaces', (go.type_count || 0) + (go.interface_count || 0), 'Filter types…');
+      h += browser('files', 'Source files', go.file_count, 'Filter source paths…');
+      h += browser('strings', 'Go strings', go.string_count, 'Filter strings…');
+      h += `<div style="font-size:.58rem;color:var(--dim);padding:.2rem 0"><span style="color:#4ade80">&#9679;</span> the program's own code &nbsp; <span style="color:#38bdf8">&#9679;</span> a dependency &nbsp; <span style="color:#94a3b8">&#9679;</span> other${go.truncated ? ' &nbsp; (the longest lists are cut)' : ''}. Addresses are where to look in the disassembly.</div>`;
+      return h;
+    }
+
+    async function _goRun(resultId, path, goId) {
+      const body = document.getElementById(goId + '-body');
+      if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Recovering Go symbols&hellip;</span>';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/go?path=${encodeURIComponent(path)}`, { method: 'POST' });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || ('Error ' + resp.status));
+        if (data.status === 'ok') {
+          const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
+          const entry = r && (r.efa || []).find(e => e.path === path);
+          if (entry && !entry._lean) entry.go = data;
+          const store = window._efaExpandStore || {};
+          for (const k of Object.keys(store)) if (k.startsWith(resultId + ':') && store[k] && store[k].path === path) store[k].go = data;
+        }
+        if (body) body.innerHTML = _renderGo(goId, data);
+        showToast(data.status === 'ok' ? 'Go symbols recovered' : 'Go analysis: ' + (data.error || data.status), 3500);
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>`;
+        showToast('Go analysis failed: ' + err.message, 3500);
+      }
+    }
+
     async function _dotnetRun(resultId, path, dnId) {
       const body = document.getElementById(dnId + '-body');
       if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Deobfuscating and decompiling&hellip; this can take a minute</span>';
@@ -6613,6 +6705,22 @@
           h += `<div style="padding:.25rem 0"><button class="btn btn-sm" style="font-size:.68rem;color:#facc15;border-color:rgba(250,204,21,.3)" onclick="_pythonRun('${resultId}','${esc(e.path)}','${pyId}')">&#9654; ${e.is_pyc && !e.is_pyinstaller ? 'Decompile' : 'Unpack + Decompile'}</button><span style="font-size:.6rem;color:var(--dim);margin-left:.5rem">pyinstxtractor-ng, uncompyle6 and pycdc on the server; the file is never executed</span></div>`;
         } else {
           h += `<div style="color:var(--dim);font-size:.67rem">Python decompilation not available in read-only view</div>`;
+        }
+        h += `</div></details>`;
+      }
+      // ── Go - symbols, build information and types (GoReSym) ──────────────────
+      if (e.is_go || e.go) {
+        const goId = 'go-' + Math.random().toString(36).slice(2, 9);
+        const go = e.go;
+        h += `<details style="margin-top:.4rem"${go ? ' open' : ''}>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#22d3ee;border:1px solid #22d3ee44;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">GO</span>Go symbols${go && go.function_count ? ` (${go.function_count} functions)` : ''} &#9654;</summary>
+          <div id="${goId}-body" style="margin-top:.3rem">`;
+        if (go) {
+          h += _renderGo(goId, go);
+        } else if (resultId) {
+          h += `<div style="padding:.25rem 0"><button class="btn btn-sm" style="font-size:.68rem;color:#22d3ee;border-color:rgba(34,211,238,.3)" onclick="_goRun('${resultId}','${esc(e.path)}','${goId}')">&#9654; Recover Go symbols</button><span style="font-size:.6rem;color:var(--dim);margin-left:.5rem">GoReSym: functions, packages, dependencies, types and strings, also from a stripped file. The file is not run.</span></div>`;
+        } else {
+          h += `<div style="color:var(--dim);font-size:.67rem">Go analysis not available in read-only view</div>`;
         }
         h += `</div></details>`;
       }
@@ -7257,6 +7365,9 @@
         'const _ddvExpandAll=' + _ddvExpandAll.toString() + ';',
         'const _jadxFilter=' + _jadxFilter.toString() + ';',
         'const _renderDotnet=' + _renderDotnet.toString() + ';',
+        'const _goRows=' + _goRows.toString() + ';',
+        'const _goFilter=' + _goFilter.toString() + ';',
+        'const _renderGo=' + _renderGo.toString() + ';',
         'const _renderJavaSources=' + _renderJavaSources.toString() + ';',
         'const _renderOffice=' + _renderOffice.toString() + ';',
         'const _officeForm=' + _officeForm.toString() + ';',
@@ -8481,8 +8592,15 @@
               + srcList(dn.classes||[], cl=>cl.path, cl=>`${cl.lines||0} lines`);
             return toolBlock('.NET','#0284c7','.NET decompilation (ILSpy)', inner);
           })() : '';
+          const goBlock = (e.go&&e.go.status==='ok') ? (()=>{
+            const g=e.go, set = k => ((g.build_settings||[]).find(x=>x.key===k)||{}).value||'';
+            const own=((g.go_symbols||{}).functions||[]).filter(f=>f.group==='main');
+            const inner = kv([['Go version',g.go_version],['Target',`${g.os||'?'}/${g.arch||'?'}`],['Module',g.module],['Version',g.main_version],['Commit',set('vcs.revision')],['Built',set('vcs.time')],['Functions',`${g.function_count} of the program and its dependencies, ${g.std_function_count} of the standard library`],['Names',g.names_look_obfuscated?'probably replaced by an obfuscator':''],['Dependencies',(g.dependencies||[]).slice(0,80).map(d=>`${d.path} ${d.version}`)],['Packages',(g.packages||[]).filter(p=>p.group!=='other').slice(0,80).map(p=>p.name)],['Standard library used',(g.std_packages||[]).slice(0,120).map(p=>p.name)]])
+              + (own.length?`<details style="margin:.14rem 0"><summary style="font-size:.6rem;color:#0f172a;cursor:pointer;padding:.12rem .4rem;background:#f8fafc;border-radius:3px">Functions of the program (${own.length})</summary><pre class="fpre"><code>${E(own.slice(0,1500).map(f=>`${f.start}  ${f.name}`).join('\n'))}</code></pre></details>`:'');
+            return toolBlock('GO','#0891b2','Go symbols (GoReSym)', inner);
+          })() : '';
           const jarBlock = (e.jadx&&e.jadx.status==='ok') ? toolBlock('JADX','#d97706',`Java decompilation: ${e.jadx.total_classes||0} classes`, srcList(e.jadx.classes||[], cl=>cl.path)) : '';
-          return `<div class="efa-blk"><div class="efa-path">${originTags}${E(e.path||e.url||'')}</div>${tbl(null,rows)}${hexBlock}${dieBlock}${ddvBlock}${apkBlock}${ipaBlock}${officeBlock}${jsBlock}${pyBlock}${dnBlock}${jarBlock}</div>`;
+          return `<div class="efa-blk"><div class="efa-path">${originTags}${E(e.path||e.url||'')}</div>${tbl(null,rows)}${hexBlock}${dieBlock}${ddvBlock}${apkBlock}${ipaBlock}${officeBlock}${jsBlock}${pyBlock}${dnBlock}${goBlock}${jarBlock}</div>`;
         }).join('');
       };
 

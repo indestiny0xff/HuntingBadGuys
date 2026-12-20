@@ -130,7 +130,13 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   `/opt/pytools`: start them, never import them. The unpacker writes files
   named by the sample, so it always runs through `docker/pyjail.py` (writes
   outside the working folder are refused).
+- `app/services/go_svc.py` is Go reversing: GoReSym reads the symbols, build
+  information, types and strings of a Go program (PE, ELF, Mach-O). It only
+  parses: the sample is written read-only and GoReSym is the one program
+  started. The long lists live under `go.go_symbols`, which `blobs.HEAVY`
+  keeps out of results. The Dockerfile checks the download against
+  `GORESYM_SHA256`; `tests/test_go.py` checks these.
 - Tool pins (Playwright, radare2, JADX, Detect-It-Easy, Temurin, ILSpy,
-  pyinstxtractor-ng, uncompyle6, webcrack) are Dockerfile
+  GoReSym, pyinstxtractor-ng, uncompyle6, webcrack) are Dockerfile
   `ARG`s updated by `scripts/update_deps.py`; keep the Playwright pin identical
   in `pyproject.toml`, `Dockerfile` and `.env.example`.

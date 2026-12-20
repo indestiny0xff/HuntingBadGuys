@@ -7,6 +7,28 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-20
+
+### Added
+
+- Go programs: a `GO` section on Windows, Linux and macOS executables written
+  in Go recovers, with GoReSym (Mandiant FLARE), the Go version, the module,
+  the dependencies with their versions, the build settings (commit, flags),
+  the packages, the functions with their addresses, the source file paths, the
+  types and interfaces, and the embedded strings, also from a stripped file.
+  The program's own code is separated from its dependencies and from the
+  standard library, and replaced names (garble) are pointed out. The file is
+  parsed, never run. `HUNTER_GO_ENABLED`, `HUNTER_GO_TIMEOUT`.
+- The reverse agent gets the Go summary and a `search_go_symbols` tool.
+- Case report: a Go section for analysed Go programs.
+- Docs: a "Go programs" recipe, and the Office recipe lists every supported
+  format (Word, Excel, PowerPoint, RTF, VBA and VBS text, and others).
+
+### Changed
+
+- Hall of fame: GoReSym, isolated-vm and pyzipper; JADX is credited for Java
+  files as well as Android apps.
+
 ## [1.4.0] - 2026-12-20
 
 ### Added

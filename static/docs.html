@@ -313,6 +313,15 @@
   <li>Bundled libraries are only listed: click one to decompile it. The other embedded files (native libraries, data) are listed with their size.</li>
 </ol>
 <p class="warn"><b>Recent Python versions decompile incompletely.</b> Python 3.8 and older come out almost exactly; from 3.9, and more so from 3.11, some blocks are missing or wrong. Check a partial source against the bytecode and the strings. A program protected with PyArmor is named as such: its code cannot be recovered without running it.</p>
+<h2 id="go">Go programs</h2>
+<ol>
+  <li>A program written in Go (Windows, Linux or macOS) shows a <span class="ui">GO</span> section in its analysis. Open it and press <span class="ui">Recover Go symbols</span>.</li>
+  <li>The tags give the Go version, the target system, the module name and, when the build kept them, the commit and build date. <span class="ui">Dependencies</span> lists every third-party module with its version; <span class="ui">Build settings</span> holds the compiler flags.</li>
+  <li><span class="ui">Packages</span> separates the program's own code (green) from its dependencies (blue). <span class="ui">Standard library used</span> tells what it can do at a glance: <code>net/http</code>, <code>crypto/aes</code>, <code>os/exec</code>.</li>
+  <li>Filter <span class="ui">Functions</span> by package or name: each has its address, which is where to read the code in the disassembly. <span class="ui">Types and interfaces</span> open to show the structure (configuration, protocol messages), and <span class="ui">Go strings</span> lists the text the program embeds.</li>
+</ol>
+<p class="tip">This works on a stripped program too: Go keeps its own function table, which GoReSym reads. The file is parsed, never run.</p>
+<p class="warn"><b>Obfuscated names.</b> A program built with an obfuscator such as garble has its names replaced; the page says so. The standard library calls, the types and the strings stay readable.</p>
 <h2 id="dotnet">.NET files</h2>
 <ol>
   <li>A .NET program (EXE or DLL) shows a <span class="ui">.NET</span> section in its analysis. Open it and press <span class="ui">Deobfuscate + Decompile</span>.</li>
