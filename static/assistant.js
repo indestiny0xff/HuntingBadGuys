@@ -249,7 +249,11 @@
       try { S.run = await api('/llm/runs/' + encodeURIComponent(S.run.id)); } catch (e) { /* keep last state */ }
       if (S.tab === 'run') renderRunView();
       if (S.run && S.run.status === 'running') poll();
-      else refreshStatus();
+      else {
+        refreshStatus();
+        // The page may keep what a finished run saved under a file (AI cleaned source).
+        try { window.dispatchEvent(new CustomEvent('hbg:run-finished', { detail: S.run })); } catch (e) { /* old browser */ }
+      }
     }, 2200);
   }
 

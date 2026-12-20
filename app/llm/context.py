@@ -273,6 +273,14 @@ def file_brief(entry: dict) -> dict:
             "note": "Python bytecode (PyInstaller program or .pyc), not unpacked yet "
             "(the Python view of the file does it)"
         }
+    if entry.get("unpacked"):
+        unpacked = entry["unpacked"]
+        out["unpacked"] = (
+            f"{unpacked.get('packer')} packed file, restored before analysis: everything here "
+            f"is the unpacked program (packed original sha256 {unpacked.get('packed_sha256')})"
+        )
+    elif entry.get("packed"):
+        out["packed"] = entry["packed"].get("note")
     if entry.get("is_go") or entry.get("go"):
         out["go"] = _go_summary(entry.get("go") or {}) or {
             "note": "Go program, symbols not recovered yet (the GO view of the file does it)"

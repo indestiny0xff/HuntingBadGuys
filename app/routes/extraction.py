@@ -392,6 +392,32 @@ async def get_efa_entry(
     return JSONResponse(await _full_entry(r, result_id, path))
 
 
+@router.get("/results/{result_id}/efa/packed")
+async def get_efa_packed(
+    result_id: str,
+    path: str = QParam(...),
+    current_user: UserInDB = Depends(get_current_user),
+) -> Response:
+    """The packed original of a file that was unpacked (UPX) before analysis,
+    as a download. The analysis itself is of the restored program."""
+    owner, r = iam.authorize_result(current_user, None, result_id, "case.view")
+    entry = next((e for e in r.get("efa") or [] if e.get("path") == path), None)
+    if not entry or not (entry.get("unpacked") or {}).get("packed_stored"):
+        raise HTTPException(status_code=404, detail="No packed original kept for this file")
+    data = await blobs.get_packed(result_id, path)
+    if not data:
+        raise HTTPException(status_code=404, detail="No packed original kept for this file")
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", path.rsplit("/", 1)[-1])[:80] or "file"
+    return Response(
+        data,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}.packed"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @router.post("/cases/{case_id}/efa")
 async def run_case_efa(
     case_id: str,

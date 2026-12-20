@@ -480,6 +480,85 @@ async def test_file_run_gets_the_file_digest(client, domain_result, monkeypatch)
     assert {t["name"] for t in fake.calls[0]["tools"]} >= {"get_function", "list_functions"}
 
 
+_ANSWER_WITH_CODE = """## What it is
+
+A downloader.
+
+```
+not part of the cleaned source
+```
+
+## Cleaned source
+
+### `fcn.beacon` (0x401000)
+
+```c
+int beacon(char *host) {
+    return http_get(host);  // inferred from the imports
+}
+```
+
+### config decoder
+
+```python
+key = 0x5a
+```
+"""
+
+
+async def test_reverser_code_is_saved_under_the_file_and_the_report_is_kept(
+    client, domain_result, monkeypatch
+):
+    uid = await _login(client)
+    await _seed_case(client, uid, domain_result)
+    await client.put(
+        "/llm/settings", json={"provider": "anthropic", "api_key": "sk-ant-test-key-abcd"}
+    )
+    body = {
+        "agent": "binary-reverser",
+        "scope": {"type": "file", "result_id": "r0", "path": "/update.exe"},
+    }
+    monkeypatch.setattr(
+        runner, "build_client", lambda *a, **k: FakeClient([_text(_ANSWER_WITH_CODE)])
+    )
+    run = await _wait(client, (await client.post("/llm/runs", json=body)).json()["id"])
+    assert run["status"] == "done" and "## What it is" in run["output_md"]  # report untouched
+    assert run["steps"][-1]["tool"] == "cleaned_source"
+
+    full = (await client.get("/results/r0/efa-entry", params={"path": "/update.exe"})).json()
+    (saved,) = full["ai_source"]
+    assert saved["run_id"] == run["id"] and saved["model"] == "fake-1"
+    assert [(b["title"], b["language"], b["lines"]) for b in saved["blocks"]] == [
+        ("fcn.beacon (0x401000)", "c", 3),
+        ("config decoder", "python", 1),
+    ]
+    assert "http_get(host)" in saved["blocks"][0]["source"]
+    assert all("not part of" not in b["source"] for b in saved["blocks"])
+    # The result keeps the titles only; the code stays with the file's full analysis.
+    lean = next(e for e in state._stores[uid]["r0"]["efa"] if e["path"] == "/update.exe")
+    assert lean["ai_source"][0]["blocks"][0]["title"] == "fcn.beacon (0x401000)"
+    assert "source" not in lean["ai_source"][0]["blocks"][0]
+
+    # A second run is added in front; an answer without the section saves nothing.
+    monkeypatch.setattr(
+        runner, "build_client", lambda *a, **k: FakeClient([_text(_ANSWER_WITH_CODE)])
+    )
+    again = await _wait(client, (await client.post("/llm/runs", json=body)).json()["id"])
+    monkeypatch.setattr(
+        runner, "build_client", lambda *a, **k: FakeClient([_text("Nothing to rebuild.")])
+    )
+    await _wait(client, (await client.post("/llm/runs", json=body)).json()["id"])
+    full = (await client.get("/results/r0/efa-entry", params={"path": "/update.exe"})).json()
+    assert [r["run_id"] for r in full["ai_source"]] == [again["id"], run["id"]]
+
+
+def test_cleaned_source_reads_only_its_own_section():
+    blocks = runner.cleaned_source(_ANSWER_WITH_CODE + "\n## Next steps\n\n```c\nlater();\n```\n")
+    assert [b["title"] for b in blocks] == ["fcn.beacon (0x401000)", "config decoder"]
+    assert runner.cleaned_source("No section here.\n\n```c\nx();\n```") == []
+    assert runner.cleaned_source("## Cleaned source\n\nNothing recovered.") == []
+
+
 async def test_refusal_and_provider_errors_are_recorded(client, domain_result, monkeypatch):
     from app.llm.base import LLMError
 

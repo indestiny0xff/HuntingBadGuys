@@ -261,6 +261,7 @@
   <li>Open the EFA section and a file: type, entropy, hex view, strings, and for executables the disassembly with pseudo-code (radare2 and r2ghidra), Detect-It-Easy signatures (they appear on their own when the file is opened, for every kind of file), and decompiled Java for Android packages (JADX).</li>
   <li>Press the arrow button on a file to open its full analysis in its own tab, which leaves more room for the disassembly and the pseudo-code side by side.</li>
   <li>Press <span class="ui">AI</span> on a file to let the reverse agent walk the functions and report behaviour, configuration and indicators.</li>
+  <li>When the agent rebuilt code (the main routine, a decoder, a deobfuscated script or macro), that code is saved under the file in an <span class="ui">AI cleaned source</span> section: only the code, one block per function or module. The report itself stays in the Assistant, under <span class="ui">Saved runs</span>. The last five runs are kept.</li>
 </ol>
 <figure><img src="/docs/img/file.jpg" alt="File analysis in its own tab: disassembly on the left, pseudo-code on the right" loading="lazy"/><figcaption>A file opened in its own tab: disassembly on the left, pseudo-code on the right (sample data).</figcaption></figure>
 <h2 id="files">Import and analyse your own files (Files page)</h2>
@@ -280,6 +281,15 @@
 </ul>
 <p><b>Filing an import later.</b> Open the import on the Files page: the line above the card has a <span class="ui">Case</span> list (shown as folder / case). Pick a case to move the import into it, or <span class="ui">No case</span> to take it out. An import that joined a scanned domain follows that domain's case.</p>
 <p class="tip">An imported file is never executed and never appears in the public feed. It is private to your account unless you file it in a team case.</p>
+<p class="warn"><b>AI cleaned source is the model's reading.</b> It is written by the assistant from the static analysis, not produced by a decompiler: names and comments are its interpretation. Check a block against the disassembly or the decompiled source before relying on it.</p>
+<h2 id="upx">Packed files (UPX)</h2>
+<p>An executable packed with UPX is restored as soon as it is imported or analysed, before anything else looks at it. A green line at the top of the file says <span class="ui">Unpacked from UPX</span>, with the hash of the packed file and of the restored one.</p>
+<ul>
+  <li>Strings, hex, Detect-It-Easy, the disassembly and the <span class="ui">GO</span>, <span class="ui">.NET</span> and <span class="ui">PY</span> sections all work on the restored program.</li>
+  <li>The hash shown for the file stays the one of the packed file, the one seen in the wild. <span class="ui">Download the packed original</span> gives it back as it was.</li>
+  <li>UPX is only asked to reverse its own compression: the file is not run.</li>
+</ul>
+<p class="warn"><b>Modified UPX.</b> Malware often alters the UPX marks so the file cannot be restored. When marks are found but restoring fails, an amber line says <span class="ui">Still packed</span> and the file is analysed as it is. When the marks were removed entirely, nothing is detected: high entropy and the Detect-It-Easy result are the signs to look at.</p>
 <h2 id="office">Office documents, RTF and VBA / VBS macros</h2>
 <p>Recognised by content, so a renamed file is still caught:</p>
 <ul>

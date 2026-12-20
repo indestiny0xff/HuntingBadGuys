@@ -1,6 +1,6 @@
 [project]
 name = "hunting-bad-guys"
-version = "1.4.1"
+version = "1.4.2"
 description = "Self-hosted threat intelligence platform for investigating suspicious domains and IP addresses."
 readme = "README.md"
 license = "MIT"

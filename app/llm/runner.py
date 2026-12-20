@@ -146,6 +146,89 @@ class _Scope:
 # ── Run records ───────────────────────────────────────────────────────────────
 
 
+# ── Code the agent reconstructed, kept under the file ───────────────────────
+
+_CLEANED_HEADING = re.compile(r"^(#{1,6})[ \t]*cleaned[ \t]+source\b.*$", re.I | re.M)
+_FENCE = re.compile(r"^```[ \t]*([A-Za-z0-9_+#.-]*)[^\n]*\n(.*?)^```[ \t]*$", re.S | re.M)
+_ANY_HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$", re.M)
+_MAX_AI_BLOCKS = 40
+_MAX_AI_BLOCK = 60_000
+_MAX_AI_RUNS = 5
+
+
+def cleaned_source(text: str) -> list[dict[str, Any]]:
+    """The code blocks of an answer's "Cleaned source" section, each with the
+    heading above it as title."""
+    start = _CLEANED_HEADING.search(text or "")
+    if not start:
+        return []
+    level = len(start.group(1))
+    body = text[start.end() :]
+    for heading in _ANY_HEADING.finditer(body):
+        if len(heading.group(1)) <= level:  # the next section of the report
+            body = body[: heading.start()]
+            break
+    blocks: list[dict[str, Any]] = []
+    for index, fence in enumerate(_FENCE.finditer(body)):
+        source = fence.group(2).rstrip()
+        if not source.strip():
+            continue
+        above = body[: fence.start()]
+        titles = [h for h in _ANY_HEADING.finditer(above)]
+        previous = body.rfind("```", 0, fence.start())
+        title = (
+            re.sub(r"[`*]", "", titles[-1].group(2)).strip()
+            if titles and titles[-1].start() > previous
+            else ""
+        )
+        blocks.append(
+            {
+                "title": (title or f"Block {index + 1}")[:200],
+                "language": fence.group(1).lower()[:30],
+                "lines": source.count("\n") + 1,
+                "source": source[:_MAX_AI_BLOCK],
+            }
+        )
+        if len(blocks) >= _MAX_AI_BLOCKS:
+            break
+    return blocks
+
+
+async def _keep_cleaned_source(run: dict, agent: agents_mod.Agent, scope: _Scope) -> None:
+    """Save the code a file-scoped run reconstructed under that file, so the
+    file view shows it. It is the model's writing, stored and labelled as such."""
+    if scope.entry is None or not scope.result:
+        return
+    blocks = cleaned_source(run.get("output_md") or "")
+    if not blocks:
+        return
+    rid = str(scope.result.get("_id"))
+    entry = await blobs.full_entry(rid, scope.entry)
+    kept = [r for r in entry.get("ai_source") or [] if r.get("run_id") != run["id"]]
+    entry["ai_source"] = [
+        {
+            "run_id": run["id"],
+            "agent": agent.label or agent.name,
+            "model": run.get("model") or "",
+            "created_at": _now(),
+            "blocks": blocks,
+        },
+        *kept,
+    ][:_MAX_AI_RUNS]
+    lean = await blobs.put(rid, entry)
+    scope.result["efa"] = [
+        lean if e.get("path") == entry.get("path") else e for e in scope.result.get("efa") or []
+    ]
+    await _db.get_db().patch_result(scope.owner, rid, {"efa": scope.result["efa"]})
+    run["steps"].append(
+        {
+            "tool": "cleaned_source",
+            "detail": f"{len(blocks)} block(s) saved under the file (AI cleaned source)",
+            "ok": True,
+        }
+    )
+
+
 def summary(run: dict) -> dict:
     """List view of a run: everything except the full answer."""
     out = {k: v for k, v in run.items() if k not in ("output_md", "steps")}
@@ -326,6 +409,10 @@ async def _execute(run: dict, agent: agents_mod.Agent, scope: _Scope, cfg: Resol
                 text += "\n\n_The answer was cut off at the output limit._"
             run["output_md"] = text
             run["status"] = "done"
+            try:
+                await _keep_cleaned_source(run, agent, scope)
+            except Exception as exc:  # the answer matters more than this copy
+                log.warning("Could not save the cleaned source of run %s: %r", run["id"], exc)
             return
         raise LLMError("The run ended without an answer.")
     except asyncio.CancelledError:

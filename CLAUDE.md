@@ -130,6 +130,16 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   `/opt/pytools`: start them, never import them. The unpacker writes files
   named by the sample, so it always runs through `docker/pyjail.py` (writes
   outside the working folder are refused).
+- `efa_svc.analyse_bytes` restores a UPX-packed executable (`upx -d`, never
+  run) before analysing it: the entry describes the restored program, carries
+  `unpacked` (packer, sizes, both hashes), and the packed original is stored
+  beside it (`blobs.get_packed`). Tools must read `blobs.get_raw`, never
+  re-download the URL, or they would get the packed file again.
+- AI cleaned source: `runner._keep_cleaned_source` copies the fenced code
+  blocks of the "Cleaned source" section of a file-scoped run into the entry's
+  `ai_source` (run id, agent, model, blocks). It is the runner that stores it,
+  after the run: agents still have no write tool. The interface always
+  escapes it and labels it as model output; never feed it back as evidence.
 - `app/services/go_svc.py` is Go reversing: GoReSym reads the symbols, build
   information, types and strings of a Go program (PE, ELF, Mach-O). It only
   parses: the sample is written read-only and GoReSym is the one program

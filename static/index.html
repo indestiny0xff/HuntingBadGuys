@@ -5610,7 +5610,7 @@
             ${entry.uploaded ? `<span style="font-size:.55rem;font-weight:700;color:var(--cyan);border:1px solid color-mix(in srgb,var(--cyan) 35%,transparent);padding:.03rem .25rem;border-radius:3px;flex-shrink:0" title="Imported by hand${entry.import_name ? ' from ' + esc(entry.import_name) : ''}, not downloaded from the site">IMPORTED</span>` : ''}
             ${entry.embedded_in ? `<span style="font-size:.55rem;font-weight:700;color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 35%,transparent);padding:.03rem .25rem;border-radius:3px;flex-shrink:0" title="Extracted from ${esc(entry.embedded_in)}">EMBEDDED</span>` : ''}
             ${entry.entropy != null ? `<span style="font-size:.6rem;color:var(--muted)" title="${esc(entry.entropy_label||'')}">H=${entry.entropy}</span>` : ''}
-            ${entry.magic ? `<span style="font-size:.58rem;color:var(--dim)">${esc(entry.magic.slice(0,18))}</span>` : ''}
+            ${entry.magic ? `<span title="${esc(entry.magic)}" style="font-size:.58rem;color:var(--dim);white-space:nowrap">${esc(entry.magic.length > 44 ? entry.magic.slice(0,42) + '…' : entry.magic)}</span>` : ''}
             ${aiFileBtn}${rerunBtn}${delBtn}${copyBtn}${expandBtn}
             <span id="${uid}-arrow" style="font-size:.58rem;color:var(--muted)">&#9654;</span>
           </div>
@@ -5623,6 +5623,22 @@
     // A result carries only a summary of each analysed file (type, entropy,
     // artifacts): hex dump, strings, content and disassembly are fetched when
     // the file is opened, so a case with large files stays light to load.
+    // A finished assistant run on a file may have saved code under it: load the
+    // file's fresh analysis so the "AI cleaned source" section shows up.
+    window.addEventListener('hbg:run-finished', async ev => {
+      const run = ev.detail || {}, sc = run.scope || {};
+      if (run.status !== 'done' || sc.type !== 'file' || !sc.result_id || !sc.path) return;
+      if (!(run.steps || []).some(s => s.tool === 'cleaned_source')) return;
+      try {
+        const resp = await fetch(`/results/${encodeURIComponent(sc.result_id)}/efa-entry?path=${encodeURIComponent(sc.path)}`);
+        if (!resp.ok) return;
+        const full = await resp.json();
+        const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === sc.result_id);
+        if (r && r.efa) r.efa.forEach((e, i) => { if (e.path === full.path) { r.efa[i] = full; (window._efaExpandStore = window._efaExpandStore || {})[sc.result_id + ':' + i] = full; } });
+        showToast('AI cleaned source saved under the file: close and reopen the file to see it', 5000);
+      } catch (e) { /* the section appears at the next load */ }
+    });
+
     async function _efaFull(resultId, idx) {
       const key = resultId + ':' + idx;
       const r = (typeof currentResults !== 'undefined' ? currentResults : []).find(x => x._id === resultId);
@@ -6562,6 +6578,16 @@
     function _renderEFAEntry(e, resultId) {
       let h = '';
       if (e.error) h += `<div style="color:var(--red);font-size:.72rem;margin-bottom:.35rem">⚠ ${esc(e.error)}</div>`;
+      // ── Packed file restored before analysis (UPX) ───────────────────────────
+      if (e.unpacked) {
+        const u = e.unpacked, kb = n => n ? (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB') : '';
+        h += `<div style="font-size:.66rem;color:var(--text);background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.35);border-radius:4px;padding:.3rem .45rem;margin-bottom:.4rem;line-height:1.55">
+          <b style="color:#4ade80">Unpacked from ${esc(u.packer || 'a packer')}.</b> Everything below, and every tool, works on the restored program (${kb(u.size)}), not on the packed file (${kb(u.packed_size)}). The file was not run.
+          <div style="font-family:var(--mono);font-size:.6rem;color:var(--muted);word-break:break-all">packed sha256 ${esc(u.packed_sha256 || '')}<br>unpacked sha256 ${esc(u.sha256 || '')}</div>
+          ${u.packed_stored && resultId ? `<a href="/results/${encodeURIComponent(resultId)}/efa/packed?path=${encodeURIComponent(e.path)}" style="font-size:.62rem;color:var(--cyan)">Download the packed original</a>` : ''}</div>`;
+      } else if (e.packed) {
+        h += `<div style="font-size:.66rem;color:var(--amber);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);border-radius:4px;padding:.3rem .45rem;margin-bottom:.4rem"><b>Still packed (${esc(e.packed.packer || '')}).</b> ${esc(e.packed.note || '')}. Strings and tool sections below describe the packed file.</div>`;
+      }
 
       // ── APK View ──────────────────────────────────────────────────────────
       if (e.file_type === 'apk') {
@@ -6722,6 +6748,27 @@
         } else {
           h += `<div style="color:var(--dim);font-size:.67rem">Go analysis not available in read-only view</div>`;
         }
+        h += `</div></details>`;
+      }
+      // ── AI cleaned source: the code a reverse run reconstructed ──────────────
+      if (e.ai_source && e.ai_source.length) {
+        const total = e.ai_source.reduce((n, run) => n + (run.blocks || []).length, 0);
+        h += `<details style="margin-top:.4rem" open>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#c084fc;border:1px solid #c084fc44;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">AI</span>AI cleaned source (${total}) &#9654;</summary>
+          <div style="margin-top:.3rem">
+          <div style="font-size:.6rem;color:var(--dim);padding:.1rem 0 .25rem">Code reconstructed by the assistant from the static analysis. It is the model's reading of the file, not decompiler output: check it against the disassembly before relying on it.</div>`;
+        e.ai_source.forEach((run, ri) => {
+          const when = run.created_at ? new Date(run.created_at).toLocaleString('en-GB', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+          h += `<div style="font-size:.6rem;color:var(--muted);padding:.2rem 0 .15rem;font-family:var(--mono)">${esc(run.agent || 'Assistant')}${run.model ? ' &middot; ' + esc(run.model) : ''}${when ? ' &middot; ' + esc(when) : ''}${ri ? ' &middot; earlier run' : ''}</div>`;
+          (run.blocks || []).forEach(b => {
+            h += `<details style="margin-bottom:.2rem"${ri === 0 && (run.blocks || []).length <= 3 ? ' open' : ''}>
+              <summary style="font-size:.64rem;color:#c084fc;cursor:pointer;font-family:var(--mono);padding:.15rem .3rem;background:var(--surf2);border-radius:3px">${esc(b.title || 'Code')} <span style="color:var(--muted)">${esc(b.language || '')}${b.lines ? ' &middot; ' + b.lines + ' lines' : ''}</span></summary>
+              ${b.source != null
+                ? `<pre style="font-size:.62rem;font-family:var(--mono);white-space:pre-wrap;max-height:520px;overflow:auto;background:var(--surf3);padding:.4rem;border-radius:0 0 4px 4px;margin:0;color:var(--text);line-height:1.5;tab-size:4">${esc(b.source)}</pre>`
+                : `<div style="font-size:.62rem;color:var(--dim);padding:.3rem">Open the file again to load the code.</div>`}
+            </details>`;
+          });
+        });
         h += `</div></details>`;
       }
       // ── .NET - deobfuscation + C# decompilation (managed PE only) ────────────
@@ -8566,6 +8613,7 @@
           const srcList = (items, nameOf, noteOf) => items.slice(0,CAP_ITEMS).map(it => `<details style="margin:.14rem 0"><summary style="font-size:.6rem;color:#0f172a;cursor:pointer;padding:.12rem .4rem;background:#f8fafc;border-radius:3px;font-family:monospace">${E(nameOf(it))}${noteOf&&noteOf(it)?` <span style="color:#94a3b8">${E(noteOf(it))}</span>`:''}</summary><pre class="fpre"><code>${E(String(it.source||'').slice(0,CAP_SRC))}${String(it.source||'').length>CAP_SRC?'\n[... cut in the report]':''}</code></pre></details>`).join('') + (items.length>CAP_ITEMS?`<div style="font-size:.58rem;color:#94a3b8">${items.length-CAP_ITEMS} more not shown in the report</div>`:'');
           const toolBlock = (label, color, title, inner) => `<details open style="margin-top:.4rem"><summary style="cursor:pointer;padding:.2rem .45rem;background:#f8fafc;border-radius:4px;border:1px solid #e2e8f0;list-style:none;display:flex;align-items:center;gap:.35rem;font-size:.63rem;color:#334155">${tagS(label,color)}${title}</summary><div style="padding:.3rem .45rem">${inner}</div></details>`;
           const kv = pairs => tbl(null, pairs.map(([k,v]) => row2(k, Array.isArray(v) ? v.join(', ') : v)).join(''));
+          const packRow = e.unpacked ? `<tr><td class="rt">Packer</td><td>${E(e.unpacked.packer)}: restored before analysis, the details below are of the unpacked program<br><span class="mono small">packed sha256 ${E(e.unpacked.packed_sha256)}<br>unpacked sha256 ${E(e.unpacked.sha256)}</span></td></tr>` : e.packed ? `<tr><td class="rt">Packer</td><td>${E(e.packed.packer)}: ${E(e.packed.note)}</td></tr>` : '';
           const originTags = (e.uploaded?tagS('IMPORTED','#0891b2'):'') + (e.embedded_in?tagS('EMBEDDED in '+e.embedded_in,'#d97706'):'');
           const officeBlock = (e.office&&e.office.status==='ok') ? (()=>{
             const of=e.office, kw = l => (l||[]).map(x=>x.keyword).filter(Boolean);
@@ -8599,8 +8647,9 @@
               + (own.length?`<details style="margin:.14rem 0"><summary style="font-size:.6rem;color:#0f172a;cursor:pointer;padding:.12rem .4rem;background:#f8fafc;border-radius:3px">Functions of the program (${own.length})</summary><pre class="fpre"><code>${E(own.slice(0,1500).map(f=>`${f.start}  ${f.name}`).join('\n'))}</code></pre></details>`:'');
             return toolBlock('GO','#0891b2','Go symbols (GoReSym)', inner);
           })() : '';
+          const aiBlock = (e.ai_source&&e.ai_source.length&&(e.ai_source[0].blocks||[]).some(b=>b.source)) ? toolBlock('AI','#9333ea',`AI cleaned source: ${E(e.ai_source[0].agent||'assistant')}${e.ai_source[0].model?', '+E(e.ai_source[0].model):''} (reconstructed by the model, to be checked against the disassembly)`, srcList(e.ai_source[0].blocks.filter(b=>b.source), b=>b.title, b=>`${b.language||''} ${b.lines||0} lines`)) : '';
           const jarBlock = (e.jadx&&e.jadx.status==='ok') ? toolBlock('JADX','#d97706',`Java decompilation: ${e.jadx.total_classes||0} classes`, srcList(e.jadx.classes||[], cl=>cl.path)) : '';
-          return `<div class="efa-blk"><div class="efa-path">${originTags}${E(e.path||e.url||'')}</div>${tbl(null,rows)}${hexBlock}${dieBlock}${ddvBlock}${apkBlock}${ipaBlock}${officeBlock}${jsBlock}${pyBlock}${dnBlock}${goBlock}${jarBlock}</div>`;
+          return `<div class="efa-blk"><div class="efa-path">${originTags}${E(e.path||e.url||'')}</div>${tbl(null,rows+packRow)}${hexBlock}${dieBlock}${ddvBlock}${apkBlock}${ipaBlock}${officeBlock}${jsBlock}${pyBlock}${dnBlock}${goBlock}${jarBlock}${aiBlock}</div>`;
         }).join('');
       };
 

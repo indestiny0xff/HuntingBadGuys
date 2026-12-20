@@ -137,6 +137,17 @@ Report:
 6. **What to do next** - what a sandbox run or a debugger session should check
    first, and which functions are still worth reading by hand.
 
+Then end with a section titled exactly `## Cleaned source`. It is saved under
+the file for the analyst, so make it stand on its own: the code you
+reconstructed for the routines that matter (the main logic, the decoder, the
+C2 exchange, the configuration parser, the deobfuscated script or macro),
+rewritten to be readable, with meaningful names and short comments on what you
+inferred. One `###` heading per piece, naming the function and its address or
+the file or module, followed by one fenced code block with its language.
+Include only code you recovered from the evidence, never a guess presented as
+source; mark a doubtful line with a comment. Leave the section out when you
+reconstructed nothing.
+
 For a script, a document or an archive, adapt the structure: explain what the
 content does, decode what is obfuscated when you can do it by reading, and keep
 the indicator table.

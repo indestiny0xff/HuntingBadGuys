@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import io
 import itertools
 import logging
@@ -173,34 +175,315 @@ def _is_text_ct(ct: str | None) -> bool:
 # ── Magic byte detection ──────────────────────────────────────────────────────
 
 _MAGIC: list[tuple[bytes, str]] = [
+    # Executables and code
     (b"MZ", "PE/Windows Executable"),
     (b"\x7fELF", "ELF Binary"),
     (b"\xfe\xed\xfa\xce", "Mach-O 32-bit"),
     (b"\xfe\xed\xfa\xcf", "Mach-O 64-bit"),
-    (b"\xca\xfe\xba\xbe", "Mach-O Fat Binary"),
+    (b"\xce\xfa\xed\xfe", "Mach-O 32-bit"),
+    (b"\xcf\xfa\xed\xfe", "Mach-O 64-bit"),
+    (b"dex\n", "Android DEX"),
+    (b"\x00asm", "WebAssembly Module"),
+    (b"\x1bLua", "Lua Bytecode"),
+    (b"BC\xc0\xde", "LLVM Bitcode"),
+    (b"\xed\xab\xee\xdb", "RPM Package"),
+    (b"!<arch>\ndebian", "Debian Package"),
+    (b"!<arch>\n", "ar Archive / Static Library"),
+    (b"MSCF", "Cabinet / CAB Archive"),
+    (b"ITSF", "Compiled HTML Help (CHM)"),
+    (b"\x4c\x00\x00\x00\x01\x14\x02\x00", "Windows LNK Shortcut"),
+    (b"\x4c\x00\x00\x00", "Windows LNK Shortcut"),
+    (b"regf", "Windows Registry Hive"),
+    (b"MDMP", "Windows Minidump"),
+    (b"ElfFile\x00", "Windows Event Log (EVTX)"),
+    (b"Microsoft C/C++ MSF", "Program Database (PDB)"),
+    # Archives and disk images
     (b"PK\x03\x04", "ZIP Archive"),
+    (b"PK\x05\x06", "ZIP Archive (empty)"),
+    (b"PK\x07\x08", "ZIP Archive (spanned)"),
+    (b"Rar!\x1a\x07\x01\x00", "RAR Archive (v5)"),
     (b"Rar!\x1a\x07", "RAR Archive"),
+    (b"7z\xbc\xaf\x27\x1c", "7-Zip Archive"),
     (b"\x1f\x8b", "GZip Archive"),
     (b"BZh", "BZip2 Archive"),
     (b"\xfd7zXZ", "XZ Archive"),
-    (b"7z\xbc\xaf\x27\x1c", "7-Zip Archive"),
+    (b"\x28\xb5\x2f\xfd", "Zstandard Archive"),
+    (b"\x04\x22\x4d\x18", "LZ4 Archive"),
+    (b"LZIP", "LZip Archive"),
+    (b"\x60\xea", "ARJ Archive"),
+    (b"**ACE**", "ACE Archive"),
+    (b"xar!", "XAR Archive / macOS Package"),
+    (b"conectix", "VHD Disk Image"),
+    (b"vhdxfile", "VHDX Disk Image"),
+    (b"KDMV", "VMDK Disk Image"),
+    (b"QFI\xfb", "QCOW2 Disk Image"),
+    (b"hsqs", "SquashFS Image"),
+    (b"MSWIM\x00", "Windows Imaging (WIM)"),
+    # Documents
     (b"%PDF", "PDF Document"),
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "OLE2 / MS Office (legacy)"),
     (b"\xd0\xcf\x11\xe0", "OLE2 / MS Office (legacy)"),
-    (b"\x4c\x00\x00\x00", "Windows LNK Shortcut"),
-    (b"MSCF", "Cabinet / CAB Archive"),
+    (b"{\\rtf", "RTF Document"),
+    (b"{\\rt", "RTF Document (malformed header)"),
+    (b"%!PS", "PostScript"),
+    (b"\xe4\x52\x5c\x7b\x8c\xd8\xa7\x4d", "OneNote Document"),
+    (b"SQLite format 3\x00", "SQLite Database"),
+    (b"\x00\x01\x00\x00Standard Jet DB", "Access Database"),
+    (b"\x00\x01\x00\x00Standard ACE DB", "Access Database"),
+    # Scripts recognised by their first bytes
     (b"#!/", "Shell Script"),
     (b"#!", "Script (shebang)"),
+    (b"#@~^", "Encoded Script (JScript.Encode / VBScript.Encode)"),
+    # Keys and certificates
+    (b"-----BEGIN CERTIFICATE", "PEM Certificate"),
+    (b"-----BEGIN OPENSSH PRIVATE KEY", "OpenSSH Private Key"),
+    (b"-----BEGIN PGP", "PGP Armored Data"),
+    (b"-----BEGIN", "PEM Data"),
+    (b"\xfe\xed\xfe\xed", "Java KeyStore"),
+    # Images, fonts, media
     (b"\x89PNG", "PNG Image"),
     (b"\xff\xd8\xff", "JPEG Image"),
     (b"GIF8", "GIF Image"),
+    (b"BM", "BMP Image"),
+    (b"II*\x00", "TIFF Image"),
+    (b"MM\x00*", "TIFF Image"),
+    (b"\x00\x00\x01\x00", "Windows Icon"),
+    (b"\x00\x00\x02\x00", "Windows Cursor"),
+    (b"8BPS", "Photoshop Image"),
+    (b"wOFF", "WOFF Font"),
+    (b"wOF2", "WOFF2 Font"),
+    (b"OTTO", "OpenType Font"),
+    (b"\x00\x01\x00\x00\x00", "TrueType Font"),
+    (b"ID3", "MP3 Audio"),
+    (b"OggS", "Ogg Media"),
+    (b"fLaC", "FLAC Audio"),
+    (b"\x1a\x45\xdf\xa3", "Matroska / WebM Video"),
+    (b"FWS", "Flash (SWF)"),
+    (b"CWS", "Flash (SWF, compressed)"),
+    (b"ZWS", "Flash (SWF, compressed)"),
+    # Network captures
+    (b"\xd4\xc3\xb2\xa1", "PCAP Capture"),
+    (b"\xa1\xb2\xc3\xd4", "PCAP Capture"),
+    (b"\x0a\x0d\x0d\x0a", "PCAPNG Capture"),
 ]
+# Signatures that do not start at the first byte: (offset, bytes, label).
+_MAGIC_AT: list[tuple[int, bytes, str]] = [
+    (257, b"ustar", "TAR Archive"),
+    (32769, b"CD001", "ISO 9660 Disk Image"),
+    (4, b"ftyp", "MP4 / ISO Media"),
+    (8, b"WEBP", "WebP Image"),
+    (8, b"WAVE", "WAV Audio"),
+    (8, b"AVI ", "AVI Video"),
+    (512, b"EFI PART", "GPT Disk Image"),
+]
+# What a text file is, from how it begins.
+_TEXT_STARTS: list[tuple[bytes, str]] = [
+    (b"<?php", "PHP Script"),
+    (b"<?xml", "XML Document"),
+    (b"<!doctype html", "HTML Document"),
+    (b"<html", "HTML Document"),
+    (b"<svg", "SVG Image"),
+    (b"<script", "HTML / Script Fragment"),
+    (b"<hta:application", "HTML Application (HTA)"),
+    (b"@echo off", "Batch Script"),
+    (b"mime-version:", "E-mail Message"),
+    (b"received:", "E-mail Message"),
+    (b"return-path:", "E-mail Message"),
+    (b"[internetshortcut]", "Internet Shortcut (URL)"),
+    (b"windows registry editor", "Registry Script"),
+    (b"regedit4", "Registry Script"),
+    (b"id;p", "SYLK Spreadsheet"),
+    (b"begin:vcard", "vCard"),
+    (b"begin:vcalendar", "Calendar (ICS)"),
+]
+_LANG_LABEL = {
+    "javascript": "JavaScript Source",
+    "typescript": "TypeScript Source",
+    "php": "PHP Script",
+    "python": "Python Script",
+    "ruby": "Ruby Script",
+    "perl": "Perl Script",
+    "bash": "Shell Script",
+    "vbscript": "VBScript / VBA Source",
+    "batch": "Batch Script",
+    "powershell": "PowerShell Script",
+    "html": "HTML Document",
+    "css": "Stylesheet",
+    "xml": "XML Document",
+    "json": "JSON Data",
+    "yaml": "YAML Data",
+    "toml": "TOML Data",
+    "sql": "SQL Script",
+    "lua": "Lua Script",
+    "go": "Go Source",
+    "java": "Java Source",
+    "c": "C Source",
+    "cpp": "C++ Source",
+    "asp": "ASP Page",
+    "jsp": "JSP Page",
+}
+# Named by extension when the content has no signature of its own.
+_EXT_LABEL = {
+    ".hta": "HTML Application (HTA)",
+    ".wsf": "Windows Script File",
+    ".wsh": "Windows Script Host Settings",
+    ".jse": "Encoded JScript",
+    ".vbe": "Encoded VBScript",
+    ".sct": "Windows Script Component",
+    ".inf": "Setup Information",
+    ".reg": "Registry Script",
+    ".url": "Internet Shortcut (URL)",
+    ".iqy": "Excel Web Query",
+    ".slk": "SYLK Spreadsheet",
+    ".csv": "CSV Data",
+    ".tsv": "TSV Data",
+    ".eml": "E-mail Message",
+    ".ics": "Calendar (ICS)",
+    ".vcf": "vCard",
+    ".svg": "SVG Image",
+    ".md": "Markdown Text",
+    ".txt": "Plain Text",
+    ".log": "Log File",
+    ".ini": "Configuration File",
+    ".conf": "Configuration File",
+    ".cfg": "Configuration File",
+    ".env": "Environment File",
+    ".htaccess": "Apache Configuration",
+    ".pem": "PEM Data",
+    ".crt": "Certificate",
+    ".cer": "Certificate",
+    ".der": "DER Certificate / Key",
+    ".p12": "PKCS#12 Key Store",
+    ".pfx": "PKCS#12 Key Store",
+    ".key": "Key File",
+    ".rs": "Rust Source",
+    ".cs": "C# Source",
+    ".vb": "Visual Basic Source",
+    ".kt": "Kotlin Source",
+    ".swift": "Swift Source",
+    ".h": "C Header",
+    ".hpp": "C++ Header",
+    ".m": "Objective-C Source",
+    ".scala": "Scala Source",
+    ".dart": "Dart Source",
+    ".r": "R Script",
+    ".au3": "AutoIt Script",
+    ".ahk": "AutoHotkey Script",
+    ".nsi": "NSIS Installer Script",
+    ".applescript": "AppleScript",
+    ".scpt": "AppleScript (compiled)",
+    ".plist": "Property List",
+    ".vue": "Vue Component",
+    ".map": "Source Map",
+    ".bin": "Raw Binary",
+    ".dat": "Data File",
+    ".dmp": "Memory Dump",
+    ".img": "Disk Image",
+    ".iso": "ISO Disk Image",
+    ".msi": "Windows Installer",
+    ".scr": "Windows Screensaver (executable)",
+    ".sys": "Windows Driver",
+    ".ocx": "ActiveX Control",
+    ".cpl": "Control Panel Item",
+    ".pyc": "Python Bytecode",
+    ".pyo": "Python Bytecode",
+    ".class": "Java Class",
+    ".ttf": "TrueType Font",
+    ".otf": "OpenType Font",
+    ".ico": "Windows Icon",
+}
 
 
-def _detect_magic(data: bytes) -> str:
+_ZIP_LABEL = {
+    ".docx": "Word Document (OOXML)",
+    ".docm": "Word Document with Macros (OOXML)",
+    ".dotx": "Word Template (OOXML)",
+    ".dotm": "Word Template with Macros (OOXML)",
+    ".xlsx": "Excel Workbook (OOXML)",
+    ".xlsm": "Excel Workbook with Macros (OOXML)",
+    ".xlsb": "Excel Binary Workbook",
+    ".xltm": "Excel Template with Macros (OOXML)",
+    ".xlam": "Excel Add-in (OOXML)",
+    ".pptx": "PowerPoint Presentation (OOXML)",
+    ".pptm": "PowerPoint Presentation with Macros (OOXML)",
+    ".ppsx": "PowerPoint Show (OOXML)",
+    ".ppsm": "PowerPoint Show with Macros (OOXML)",
+    ".ppam": "PowerPoint Add-in (OOXML)",
+    ".vsdx": "Visio Drawing (OOXML)",
+    ".odt": "OpenDocument Text",
+    ".ods": "OpenDocument Spreadsheet",
+    ".odp": "OpenDocument Presentation",
+    ".jar": "Java Archive (JAR)",
+    ".war": "Java Web Archive (WAR)",
+    ".ear": "Java Enterprise Archive (EAR)",
+    ".aar": "Android Library (AAR)",
+    ".apk": "Android Package (APK)",
+    ".xapk": "Android Package Bundle (XAPK)",
+    ".aab": "Android App Bundle",
+    ".ipa": "iOS App Archive (IPA)",
+    ".epub": "EPUB Book",
+    ".xpi": "Firefox Extension",
+    ".crx": "Chrome Extension",
+    ".vsix": "Visual Studio Extension",
+    ".nupkg": "NuGet Package",
+    ".whl": "Python Wheel",
+    ".appx": "Windows App Package",
+    ".msix": "Windows App Package",
+    ".kmz": "Google Earth Archive",
+}
+_OLE_LABEL = {
+    ".doc": "Word Document (legacy)",
+    ".dot": "Word Template (legacy)",
+    ".xls": "Excel Workbook (legacy)",
+    ".xlt": "Excel Template (legacy)",
+    ".xla": "Excel Add-in (legacy)",
+    ".ppt": "PowerPoint Presentation (legacy)",
+    ".pps": "PowerPoint Show (legacy)",
+    ".vsd": "Visio Drawing (legacy)",
+    ".pub": "Publisher Document",
+    ".msi": "Windows Installer (MSI)",
+    ".msp": "Windows Installer Patch",
+    ".msg": "Outlook Message",
+    ".one": "OneNote Document",
+    ".db": "Thumbs / OLE Database",
+}
+
+
+def _detect_magic(data: bytes, ext: str = "", content_type: str = "") -> str:
+    """What the file is, in a few words: by signature first, then for text by
+    how it begins and its language, then by extension. 'Unknown' is kept for
+    binary data nothing above names, with its first bytes."""
+    if data[:4] == b"\xca\xfe\xba\xbe" and len(data) > 8:
+        # Shared by Java classes and fat Mach-O files: the next field tells them apart.
+        return "Java Class" if int.from_bytes(data[6:8], "big") >= 45 else "Mach-O Fat Binary"
+    if data[:4] == b"RIFF" or data[4:8] == b"ftyp" or len(data) > 262:
+        for offset, magic, label in _MAGIC_AT:
+            if data[offset : offset + len(magic)] == magic:
+                return label
+    # Containers shared by many formats: the extension says which one it is.
+    if data[:4] == b"PK\x03\x04" and ext in _ZIP_LABEL:
+        return _ZIP_LABEL[ext]
+    if data[:4] == b"\xd0\xcf\x11\xe0" and ext in _OLE_LABEL:
+        return _OLE_LABEL[ext]
     for magic, label in _MAGIC:
         if data[: len(magic)] == magic:
             return label
-    return f"Unknown (0x{data[:4].hex()})"
+    if _looks_text(data):
+        head = data[:600].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+        for start, label in _TEXT_STARTS:
+            if head.startswith(start):
+                return label
+        lang = _guess_lang(ext, content_type)
+        if lang != "text":
+            return _LANG_LABEL.get(lang, lang.capitalize() + " Source")
+        if ext in _EXT_LABEL:
+            return _EXT_LABEL[ext]
+        if head[:1] in (b"{", b"[") and head.rstrip()[-1:] in (b"}", b"]", b","):
+            return "JSON Data"
+        return "Text"
+    if ext in _EXT_LABEL:
+        return _EXT_LABEL[ext]
+    return f"Unknown binary (0x{data[:4].hex()})"
 
 
 # ── Entropy ───────────────────────────────────────────────────────────────────
@@ -549,11 +832,59 @@ async def analyse(
     return await analyse_bytes(data, path, ct, cut)
 
 
+_EXEC_MAGIC = (
+    b"MZ",
+    b"\x7fELF",
+    b"\xfe\xed\xfa\xce",
+    b"\xfe\xed\xfa\xcf",
+    b"\xce\xfa\xed\xfe",
+    b"\xcf\xfa\xed\xfe",
+)
+
+
+def _is_executable(data: bytes) -> bool:
+    """PE, ELF or Mach-O, by its first bytes."""
+    return data.startswith(_EXEC_MAGIC)
+
+
 async def analyse_bytes(
     data: bytes, path: str, content_type: str | None = None, cut: bool = False
 ) -> dict[str, Any]:
-    """Static analysis of a file already in memory (a download or an upload)."""
+    """Static analysis of a file already in memory (a download or an upload).
+
+    A UPX-packed executable is restored first (``upx -d`` reverses UPX's own
+    compression, nothing is run), so that everything below, and every tool
+    used later, works on the real program. The packed original is handed back
+    under ``_packed_raw`` and its identity kept in ``unpacked``."""
+    packed: bytes | None = None
+    not_restored = False
+    if data and not cut and _is_executable(data):
+        from . import deobf_svc, disasm_svc
+
+        if deobf_svc.looks_upx(data):
+            restored = await asyncio.to_thread(deobf_svc.unpack_upx, data, disasm_svc._TMP_DIR)
+            if restored and restored != data:
+                packed, data = data, restored
+            else:
+                not_restored = True
     result = await _analyse_bytes(data, path, content_type, cut)
+    if packed is not None:
+        result["unpacked"] = {
+            "packer": "UPX",
+            "packed_size": len(packed),
+            "packed_sha256": hashlib.sha256(packed).hexdigest(),
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+        result["_raw"] = data  # the tools read the restored program
+        result["_packed_raw"] = packed
+    elif not_restored:
+        result["packed"] = {
+            "packer": "UPX",
+            "restored": False,
+            "note": "UPX marks found but the file could not be restored (modified headers, "
+            "or the upx tool is missing): it is analysed as it is",
+        }
     if not data or cut:
         return result
     ext = _ext(path)
@@ -583,7 +914,7 @@ async def _analyse_bytes(
     if not data:
         return {"file_type": "empty", "error": "Empty response"}
 
-    magic_str = _detect_magic(data)
+    magic_str = _detect_magic(data, ext, ct)
     ent = _entropy(data[:65536])
     base: dict[str, Any] = {
         "magic": magic_str,

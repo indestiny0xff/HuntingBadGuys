@@ -50,6 +50,7 @@ HEAVY = frozenset(
         "go_symbols",
     }
 )
+PACKED_SUFFIX = "\x00packed"  # raw-store key of a packed original, beside its path
 _CACHE_SIZE = 24  # full entries kept in memory (each can be several MB)
 
 _mem: dict[str, dict[str, dict[str, Any]]] = {}  # no-database store: rid -> path -> entry
@@ -155,6 +156,11 @@ async def put_raw(rid: str, path: str, data: bytes) -> bool:
         return False
 
 
+async def get_packed(rid: str, path: str) -> bytes | None:
+    """The packed original of a file that was unpacked before analysis."""
+    return await get_raw(rid, path + PACKED_SUFFIX)
+
+
 async def get_raw(rid: str, path: str) -> bytes | None:
     """The whole binary of one analysed file, or None when only the hex dump exists."""
     if not _persistent():
@@ -185,6 +191,13 @@ async def put(rid: str, entry: dict[str, Any]) -> dict[str, Any]:
         entry["raw_stored"] = await put_raw(rid, path, bytes(raw))
     elif not entry.get("raw_stored"):
         _delete_raw(rid, path)  # a fresh analysis without one: drop any older copy
+    # The packed original of a file that was unpacked before analysis (UPX).
+    packed = entry.pop("_packed_raw", None)
+    unpacked = entry.get("unpacked") if isinstance(entry.get("unpacked"), dict) else None
+    if isinstance(packed, bytes | bytearray) and unpacked is not None:
+        unpacked["packed_stored"] = await put_raw(rid, path + PACKED_SUFFIX, bytes(packed))
+    elif not (unpacked or {}).get("packed_stored"):
+        _delete_raw(rid, path + PACKED_SUFFIX)
     full = {k: v for k, v in entry.items() if k != "_lean"}
     if _persistent():
         await _db().save_blob(rid, path, full)
@@ -221,6 +234,8 @@ async def delete(rid: str, path: str | None = None) -> None:
         _cache.pop(key, None)
     try:
         await asyncio.to_thread(_delete_raw, rid, path)
+        if path is not None:
+            await asyncio.to_thread(_delete_raw, rid, path + PACKED_SUFFIX)
     except OSError as exc:
         log.warning("Could not remove stored binary for %s: %s", rid, exc)
     if _persistent():

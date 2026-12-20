@@ -7,6 +7,36 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-20
+
+### Added
+
+- AI cleaned source: when the reverse agent rebuilds code for a file (main
+  routine, decoder, deobfuscated script or macro), the code blocks of its
+  answer are saved under that file in a new section of the file view, apart
+  from the report, which stays in the Assistant. The last five runs are kept,
+  the section says it is the model's reading and not decompiler output, and
+  the case report carries the latest one.
+
+### Changed
+
+- File types are named far more often: about a hundred more signatures
+  (archives, disk images, documents, databases, keys, fonts, media, captures,
+  Android DEX, WebAssembly, installers), text files named by what they are
+  (JavaScript, PowerShell, VBA, HTML, JSON, batch, e-mail, registry script),
+  Office, Java and Android containers named by their kind, and an extension
+  fallback. Text is no longer shown as "Unknown (0x...)"; only binary data
+  nothing recognises keeps that label. The label is no longer cut at 18
+  characters in the file list.
+
+- A UPX-packed executable is restored when it is imported or analysed, before
+  anything else reads it, so strings, hex, Detect-It-Easy and the Go, .NET and
+  Python sections work on the real program (they used to see the packed
+  bytes, and only the disassembly and the agent unpacked). The file view says
+  so, with the hash of the packed and of the restored file; the packed
+  original is kept and can be downloaded. A file with UPX marks that cannot be
+  restored is flagged as still packed. Nothing is run.
+
 ## [1.4.1] - 2026-12-20
 
 ### Added
