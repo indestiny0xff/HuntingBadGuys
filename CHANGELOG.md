@@ -7,6 +7,30 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-20
+
+### Changed
+
+- Public scan and Public files are one page, **Public** (`/public`), with a
+  Scans / Files switch above the search bar. `/public/files` leads to the
+  Files view.
+- Team scan is now **Internal** (`/internal`; `/intel` leads there), with the
+  same Scans / Files switch. Its Files view lists the files of your scans and
+  imports and of the cases of your teams, private ones included, with a
+  Private or Public tag on each file, a Visibility filter, the `visibility`
+  query field and a link to open an import in the Files page.
+- Internal pages are no longer served without a session: their addresses
+  lead to the login page, then back.
+- The menus have two feed entries, Internal and Public, on every page; the
+  desktop app knows the new addresses.
+- The Internal scans list and its counter no longer include imported files,
+  which are in the Files view.
+
+### Added
+
+- API: `GET /feed/files/list`, `GET /feed/files/entry` and
+  `POST /feed/files/query` (a read-only key may use them).
+
 ## [1.5.1] - 2026-12-20
 
 ### Added

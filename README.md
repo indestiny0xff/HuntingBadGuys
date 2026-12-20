@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.5.1-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.2-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -88,11 +88,22 @@ with a small query language and organised into cases, reports and alerts.
 Every instance carries its own how-to documentation at `/docs` (the **Docs**
 button in the app): one recipe per task, with screenshots.
 
-## Public files
+## Public and Internal: scans and files
 
-`/public/files`, next to the public scan feed, lists files instead of sites:
-every file analysed on a public scan and every import someone chose to share.
-It has the same layout as the scan feed, with filters made for files (type,
+Two pages list what was analysed, each with a **Scans / Files** switch above
+the search bar:
+
+- **Public** (`/public`, no login): every scan not marked private, and under
+  *Files* every file analysed on a public scan plus every import someone chose
+  to share.
+- **Internal** (`/internal`, login required, the former Team scan page): your
+  scans and those filed in the cases of your teams, private ones included, and
+  under *Files* all their files, private imports included. Each file carries a
+  Private or Public tag, with a Visibility filter and the `visibility` query
+  field. Without a session the page is not served: the address leads to the
+  login page.
+
+The Files view has the same layout as the scan feed, with filters made for files (type,
 origin, Go / .NET / PyInstaller / Java, UPX and packers, macros, embedded
 objects, hidden addresses, installers) and the query language over every field
 of a file: `file_type == "pe" AND entropy >= 7.2`,
@@ -131,9 +142,9 @@ analysis, the assistant and the earlier imports all sit on one page.
   7-Zip, innoextract and msiextract to take apart NSIS, Inno Setup and MSI
   installers, CAB, self-extracting programs and archives, whose files are
   then analysed in turn.
-- **Share**: an import is private. Tick *Share on Public files*, or use the
-  Private / Public switch of an import, to list it with its analysis on the
-  Public files page.
+- **Share**: an import is private (you find it under Internal, Files). Tick
+  *Share on Public*, or use the Private / Public switch of an import, to list
+  it with its analysis in the files of the Public page.
 - **Ask**: the AI button of a file hands it to the reverse agent, which reads
   the decompiled code, macros and cleaned scripts. The AI button next to the
   case of an import does it for every file of that case, one after the other
@@ -451,7 +462,7 @@ admin account.
 ```ini
 HUNTER_FEED_INGEST=true
 HUNTER_FEED_INGEST_FEEDS=openphish urlhaus threatfox        # any subset of the sources above
-HUNTER_FEED_EXCLUDE_USERNAMES=admin                         # keep bulk scans out of the Team scan feed
+HUNTER_FEED_EXCLUDE_USERNAMES=admin                         # keep bulk scans out of the Internal feed
 ```
 
 Host cron (if you prefer your own schedule). The script talks to the API, so it
@@ -531,8 +542,9 @@ prefix and a session cookie):
 | `GET /public/results`, `GET /public/results/{id}`, `POST /public/query` | Public feed of scans (no login) |
 | `GET /public/files/list`, `GET /public/files/entry`, `POST /public/files/query` | Public feed of files (no login) |
 | `POST /files/upload`, `GET /files/list`, `DELETE /files/{id}` | Import a file (multipart: `file`, optional `password`, `domain`, `case_id`, `public`), list and delete imports |
-| `POST /files/{id}/share` | List an import on Public files (`{"public": true}`) or take it off |
-| `GET /feed/results`, `GET /feed/results/{id}`, `POST /feed/query` | Team feed (login) |
+| `POST /files/{id}/share` | List an import in the public files (`{"public": true}`) or take it off |
+| `GET /feed/results`, `GET /feed/results/{id}`, `POST /feed/query` | Internal feed of scans (login) |
+| `GET /feed/files/list`, `GET /feed/files/entry`, `POST /feed/files/query` | Internal feed of files, private ones included (login) |
 | `GET /api/blog/posts`, `POST /api/blog/posts` | Blog |
 | `GET /admin/api/users`, `POST /admin/api/users`, `PATCH /admin/api/users/{id}` | Account management (admin) |
 | `DELETE /admin/api/users/{id}/api-keys` | Revoke all keys of an account (admin) |
@@ -579,11 +591,13 @@ grant more than it holds.
 
 **Feeds**
 
-- **Team scan** is the team feed: your own scans and everything filed in the cases
-  of your teams, private scans included. Administrators see everything.
-- **Public** is every scan not marked private, from any team.
+- **Internal** is the team feed: your own scans and files and everything filed
+  in the cases of your teams, private ones included. Administrators see
+  everything.
+- **Public** is every scan not marked private, from any team, with their
+  files and the imports people shared.
 - Until the first team is created the instance behaves as one team: every
-  non-private scan is in everyone's Team scan feed.
+  non-private scan is in everyone's Internal feed.
 
 **Working together**
 

@@ -1,5 +1,5 @@
 /* Query-language fields of an analysed file, in one place.
-   On the Public files page a file is the document, so a field is written as
+   On the files view of Public and Internal a file is the document, so a field is written as
    is (file_type, go.module). On the scan pages a file is one item of the
    result's "efa" list, so the same field is written efa.file_type,
    efa.go.module. HBG_FILES.scan* are those prefixed copies. */
@@ -98,7 +98,7 @@
     // Assistant
     { f: 'ai_source.agent', d: 'An agent rebuilt source code for this file', e: '"binary-reverser"' },
   ];
-  // Only on the Public files page: where the file comes from.
+  // Only on the files views: where the file comes from.
   var ORIGIN = [
     { f: 'source', d: 'Where the file comes from: "scan" (found on a site) or "import"', e: '"import"' },
     { f: 'target', d: 'Scanned site, or name of the import', e: '"evil.com"' },
@@ -106,6 +106,10 @@
     { f: 'scanned_at', d: 'When it was scanned or imported', e: '"2026-12"' },
     { f: 'case_name', d: 'Case it is filed in', e: '"Campaign"' },
     { f: 'folder_name', d: 'Folder of that case', e: '"Stealers"' },
+  ];
+  // Only on the Internal page.
+  var INTERNAL = [
+    { f: 'visibility', d: 'Who sees the file: "private" (you and your teams) or "public"', e: '"private"' },
   ];
   var HELP = [
     { cat: 'Files: type and identity', items: [
@@ -170,10 +174,11 @@
     return text.replace(/(^|[\s(])([a-z_][\w.]*)(?=\s+(==|!=|~=|>=|<=|>|<|contains|startswith|endswith|in|exists|not)\b|\s*(==|!=|~=|>=|<=|>|<))/g,
       function (m, lead, field) { return roots[field.split('.')[0]] ? lead + 'efa.' + field : m; });
   }
-  // "name" and "tags" are worked out for the Public files page only.
+  // "name" and "tags" are worked out for the files views only.
   function scanField(x) { return x.f !== 'name' && x.f !== 'tags'; }
   window.HBG_FILES = {
     fields: ORIGIN.concat(FIELDS),
+    internalFields: INTERNAL,
     help: [ORIGIN_HELP].concat(HELP),
     scanFields: FIELDS.filter(scanField).map(function (x) {
       return { f: 'efa.' + x.f, d: 'File: ' + x.d, e: x.e };

@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import Query as QParam
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .. import blobs, iam, repo
 from .. import db as _db_module
@@ -137,7 +137,7 @@ def _build_public_results(
     """Results across all users, newest first.
 
     Without a viewer: the public feed, every non-private result. With a
-    viewer: the Team scan feed, filtered by ``iam.feed_visible``."""
+    viewer: the Internal feed, filtered by ``iam.feed_visible``."""
     scope = iam.feed_scope(viewer) if viewer else None
     names = _case_names()
     out: list[dict[str, Any]] = []
@@ -146,7 +146,7 @@ def _build_public_results(
             continue
         for item in store.values():
             if viewer is None:
-                # Shared imports have their own page (Public files).
+                # Shared imports have their own view (the files of the Public page).
                 if item.get("is_private", False) or item.get("kind") == "file":
                     continue
                 item = _public_copy(item)
@@ -208,11 +208,11 @@ async def public_results(
     return JSONResponse({"total": total, "page": page, "limit": limit, "results": page_items})
 
 
-# ── Authenticated team feed (Team scan page) ──────────────────────────────────────
+# ── Authenticated team feed (Internal page) ──────────────────────────────────────
 
 
 def _feed_excluded_uids() -> list[str]:
-    """User-ids whose results are hidden from the Team scan feed (bulk ingest account)."""
+    """User-ids whose results are hidden from the Internal feed (bulk ingest account)."""
     from ..auth import _username_index as _idx
 
     names = [u.strip() for u in settings.feed_exclude_usernames.split(",") if u.strip()]
@@ -228,7 +228,7 @@ async def feed_results(
     fields: str | None = QParam(default=None),
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Team feed for the Team scan page: the viewer's own scans and those filed
+    """Team feed for the Internal page: the viewer's own scans and those filed
     in the cases of its teams, private ones included; everything for an
     administrator (see ``iam.feed_scope``). Minus the bulk ingest account.
     Keeps EFA/EFI/NT, the value-add over the public feed."""
@@ -243,6 +243,7 @@ async def feed_results(
         limit=limit,
         offset=offset,
         kind=kind,
+        skip_files=not kind,
         exclude_uids=excluded,
         compact=compact,
         see_all=see_all,
@@ -256,6 +257,8 @@ async def feed_results(
     items = _build_public_results(slim=slim, viewer=current_user, exclude=set(excluded))
     if kind:
         items = [r for r in items if r.get("kind") == kind]
+    else:  # imported files have their own view (/feed/files/list)
+        items = [r for r in items if r.get("kind") != "file"]
     total = len(items)
     page_items = items[offset : offset + limit]
     if fields == "list":
@@ -275,10 +278,14 @@ async def public_result_page(item_id: str):
 
 
 @router.get("/feed/r/{item_id}")
-async def feed_result_page(item_id: str):
-    """Authed Team scan viewer for a single result. Serves the same viewer as
+async def feed_result_page(item_id: str, request: Request):
+    """Authed Internal viewer for a single result. Serves the same viewer as
     /public/r/ — the page detects the /feed/ path and loads the authed detail
     endpoint (/feed/results/{id}), so private-but-owned results are viewable."""
+    from .pages import login_redirect, signed_in
+
+    if not await signed_in(request):
+        return login_redirect(request)
     return HTMLResponse(
         render_page("public_result.html"),
         headers={
@@ -312,7 +319,7 @@ async def feed_result_detail(
     item_id: str,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Authed detail for the Team scan page: full data (incl. screenshot) of a
+    """Authed detail for the Internal page: full data (incl. screenshot) of a
     result the viewer has in its team feed."""
     owner, item = repo.find_result(item_id)
     if item is not None and owner is not None:
@@ -339,9 +346,12 @@ _FILE_QUERY_CAP = 5000
 _NOT_A_FILE = frozenset({"fetch_error", "skipped", "empty"})  # nothing was analysed
 
 
-def _file_doc(result: dict[str, Any], entry: dict[str, Any], names: dict) -> dict[str, Any]:
-    """One public file as the query language sees it: its stored summary
-    (type, hashes, tool results) plus where it comes from."""
+def _file_doc(
+    result: dict[str, Any], entry: dict[str, Any], names: dict, internal: bool = False
+) -> dict[str, Any]:
+    """One file as the query language sees it: its stored summary (type,
+    hashes, tool results) plus where it comes from. The Internal page also
+    gets `visibility` (private or public) and the import it belongs to."""
     from .files import file_tags
 
     path = str(entry.get("path") or "")
@@ -357,10 +367,23 @@ def _file_doc(result: dict[str, Any], entry: dict[str, Any], names: dict) -> dic
         scanned_at=(entry.get("imported_at") if imported else None) or result.get("scanned_at"),
         tags=file_tags(entry),
     )
+    if internal:
+        public = not result.get("is_private", False) and _entry_public(entry)
+        doc["visibility"] = "public" if public else "private"
+        if imported and entry.get("import_id"):
+            doc["import_id"] = entry["import_id"]
     meta = names.get(result.get("case_id") or "")
     if meta:
         doc["case_name"], doc["folder_name"] = meta["case_name"], meta["folder_name"]
     return doc
+
+
+def _is_file(entry: Any) -> bool:
+    return (
+        isinstance(entry, dict)
+        and bool(entry.get("path"))
+        and entry.get("file_type") not in _NOT_A_FILE
+    )
 
 
 def _public_file_docs() -> list[dict[str, Any]]:
@@ -374,10 +397,42 @@ def _public_file_docs() -> list[dict[str, Any]]:
             out.extend(
                 _file_doc(item, e, names)
                 for e in item.get("efa") or []
-                if isinstance(e, dict)
-                and e.get("path")
-                and e.get("file_type") not in _NOT_A_FILE
-                and _entry_public(e)
+                if _is_file(e) and _entry_public(e)
+            )
+    out.sort(key=lambda d: str(d.get("scanned_at") or ""), reverse=True)
+    return out
+
+
+def _feed_entry_visible(
+    viewer: UserInDB, owner: str, item: dict[str, Any], entry: dict[str, Any], scope
+) -> bool:
+    """May `viewer` see this file of a result that is in its Internal feed?
+    Its own files and those of its team cases, private ones included. A
+    result that is only there because it is not private (instance without
+    teams) shows what an anonymous visitor would see of it."""
+    see_all, _legacy, cases = scope
+    if see_all or owner == viewer.id or item.get("case_id") in cases:
+        return True
+    return _entry_public(entry)
+
+
+def _feed_file_docs(viewer: UserInDB) -> list[dict[str, Any]]:
+    """Every analysed file of the Internal feed of `viewer`, newest first:
+    private imports and files of private scans included."""
+    scope = iam.feed_scope(viewer)
+    excluded = set(_feed_excluded_uids())
+    names = _case_names()
+    out: list[dict[str, Any]] = []
+    for uid, store in _stores.items():
+        if uid in excluded:
+            continue
+        for item in store.values():
+            if not iam.feed_visible(viewer, uid, item, scope):
+                continue
+            out.extend(
+                _file_doc(item, e, names, internal=True)
+                for e in item.get("efa") or []
+                if _is_file(e) and _feed_entry_visible(viewer, uid, item, e, scope)
             )
     out.sort(key=lambda d: str(d.get("scanned_at") or ""), reverse=True)
     return out
@@ -448,6 +503,8 @@ def _file_card(doc: dict[str, Any]) -> dict[str, Any]:
         "embedded_in",
         "case_name",
         "folder_name",
+        "visibility",
+        "import_id",
     )
     card = {k: doc[k] for k in keys if doc.get(k) not in (None, "", [])}
     card["summary"] = _file_summary(doc)
@@ -456,9 +513,24 @@ def _file_card(doc: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/public/files", include_in_schema=False)
 async def public_files_page():
-    from .pages import page_response
+    """The former address of the files view of the Public page."""
+    return RedirectResponse("/public?view=files", status_code=308)
 
-    return page_response("public_files.html")
+
+@router.get("/internal/files/view", include_in_schema=False)
+async def internal_file_page(request: Request):
+    """One file of the Internal feed on its own page, everything expanded."""
+    from .pages import login_redirect, signed_in
+
+    if not await signed_in(request):
+        return login_redirect(request)
+    return HTMLResponse(
+        render_page("public_files.html"),
+        headers={
+            "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/public/files/view", include_in_schema=False)
@@ -475,16 +547,7 @@ async def public_files(
     page: int = QParam(default=1, ge=1), limit: int = QParam(default=1000, ge=1, le=2000)
 ) -> JSONResponse:
     """Analysed files of every public scan, and the imports people shared."""
-    docs = _public_file_docs()
-    start = (page - 1) * limit
-    return JSONResponse(
-        {
-            "total": len(docs),
-            "page": page,
-            "limit": limit,
-            "files": [_file_card(d) for d in docs[start : start + limit]],
-        }
-    )
+    return _files_page(_public_file_docs(), page, limit)
 
 
 @router.post("/public/files/query")
@@ -518,6 +581,67 @@ async def public_file_entry(
         full = await blobs.full_entry(result_id, entry)
         doc = _file_doc(item, {k: v for k, v in full.items() if k != "_raw"}, _case_names())
         return JSONResponse(doc)
+    raise HTTPException(status_code=404, detail="Not found or private")
+
+
+def _files_page(docs: list[dict[str, Any]], page: int, limit: int) -> JSONResponse:
+    start = (page - 1) * limit
+    return JSONResponse(
+        {
+            "total": len(docs),
+            "page": page,
+            "limit": limit,
+            "files": [_file_card(d) for d in docs[start : start + limit]],
+        }
+    )
+
+
+@router.get("/feed/files/list")
+async def feed_files(
+    page: int = QParam(default=1, ge=1),
+    limit: int = QParam(default=1000, ge=1, le=2000),
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """Analysed files of the Internal feed: those of the caller's scans and
+    imports and of its team cases, private ones included (everything for
+    an administrator). Each carries `visibility`: private or public."""
+    return _files_page(_feed_file_docs(current_user), page, limit)
+
+
+@router.post("/feed/files/query")
+async def feed_files_query(
+    req: QueryRequest, current_user: UserInDB = Depends(get_current_user)
+) -> JSONResponse:
+    """Run the query language against the files of the Internal feed. Same
+    fields as `/public/files/query`, plus `visibility`."""
+    try:
+        query_validate(req.query)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Query syntax error: {exc}")
+    hits = filter_results(req.query, _feed_file_docs(current_user))
+    return JSONResponse([_file_card(d) for d in hits[:_FILE_QUERY_CAP]])
+
+
+@router.get("/feed/files/entry")
+async def feed_file_entry(
+    result_id: str = QParam(..., max_length=80),
+    path: str = QParam(..., max_length=1000),
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """The whole stored analysis of one file of the Internal feed. Reading
+    only: the file itself is not served here and no tool can be started."""
+    owner, item = repo.find_result(result_id)
+    if item is not None and owner is not None:
+        scope = iam.feed_scope(current_user)
+        entry = next((e for e in item.get("efa") or [] if e.get("path") == path), None)
+        if (
+            entry is not None
+            and iam.feed_visible(current_user, owner, item, scope)
+            and _feed_entry_visible(current_user, owner, item, entry, scope)
+        ):
+            full = await blobs.full_entry(result_id, entry)
+            clean = {k: v for k, v in full.items() if k != "_raw"}
+            return JSONResponse(_file_doc(item, clean, _case_names(), internal=True))
     raise HTTPException(status_code=404, detail="Not found or private")
 
 

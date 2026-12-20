@@ -2096,9 +2096,8 @@
       <nav class="hdr-nav" aria-label="Site">
         <a href="/app" class="btn btn-sm" id="btn-app" style="text-decoration:none;display:none" title="Back to scanning">App</a>
         <a href="/files" class="btn btn-sm" id="btn-files" style="text-decoration:none" title="Import a file and analyse it statically: decompilers, unpackers and the reverse agent">Files</a>
-        <a href="/intel" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Team feed with EFA/EFI">Team scan</a>
-        <a href="/" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Public feed of scans">Public scan</a>
-        <a href="/public/files" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Public feed of analysed files">Public files</a>
+        <a href="/internal" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Scans and files of you and your teams, private ones included">Internal</a>
+        <a href="/public" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Public scans and public files">Public</a>
         <a href="/blog" target="_blank" class="btn btn-sm" style="text-decoration:none">Blog</a>
       </nav>
       <div class="hdr-tools">
@@ -2152,7 +2151,7 @@
             <select id="fi-case"><option value="">No case</option></select>
             <input type="text" id="fi-new-case" placeholder="Name of the new case" maxlength="120" style="margin-top:.35rem" hidden/>
           </details>
-          <label class="fi-share" for="fi-public" title="Anyone, signed in or not, can then see this file and its analysis on the Public files page. The file itself cannot be downloaded there."><input type="checkbox" id="fi-public"/> Share on Public files</label>
+          <label class="fi-share" for="fi-public" title="Anyone, signed in or not, can then see this file and its analysis in the files of the Public page. The file itself cannot be downloaded there."><input type="checkbox" id="fi-public"/> Share on Public</label>
           <button class="btn btn-accent" id="fi-go" type="submit" disabled style="width:100%;justify-content:center;margin-top:.7rem">Import and analyse</button>
           <div class="fi-status" id="fi-status" role="status"></div>
         </form>
@@ -3550,7 +3549,7 @@
         const n = (it.files || []).length;
         const when = it.scanned_at ? new Date(it.scanned_at).toLocaleString() : '';
         return `<div class="fi-item${it.import_id === _fiSel ? ' sel' : ''}" data-imp="${esc(it.import_id)}" tabindex="0" role="button">
-          <div class="fi-item-top"><span class="fi-name" title="${esc(it.target)}">${esc(it.target)}</span><button class="fi-vis${it.shared ? ' pub' : ''}" data-share="${esc(it.import_id)}" data-on="${it.shared ? 1 : ''}" title="${it.shared ? (it.public ? 'Listed on Public files, for anyone. Click to make it private.' : 'Shared, but the scan it belongs to is private, so it is not listed.') : 'Private. Click to list it on Public files.'}">${it.shared ? 'Public' : 'Private'}</button><button class="fi-del" data-del="${esc(it.import_id)}" title="Delete this import" aria-label="Delete this import">&#10005;</button></div>
+          <div class="fi-item-top"><span class="fi-name" title="${esc(it.target)}">${esc(it.target)}</span><button class="fi-vis${it.shared ? ' pub' : ''}" data-share="${esc(it.import_id)}" data-on="${it.shared ? 1 : ''}" title="${it.shared ? (it.public ? 'Listed on Public, for anyone. Click to make it private.' : 'Shared, but the scan it belongs to is private, so it is not listed.') : 'Private. Click to list it on Public.'}">${it.shared ? 'Public' : 'Private'}</button><button class="fi-del" data-del="${esc(it.import_id)}" title="Delete this import" aria-label="Delete this import">&#10005;</button></div>
           <div class="fi-meta">${esc(when)} &middot; ${n} file${n === 1 ? '' : 's'}${caseName(it.case_id) ? ' &middot; ' + esc(caseName(it.case_id)) : ''}</div>
           <div class="fi-tags">${it.domain ? `<span class="fi-tag dom" title="${it.attached ? 'Part of the File Analysis of this scanned domain' : 'Linked to this domain (not scanned)'}">${esc(it.domain)}</span>` : ''}${tags.map(t => `<span class="fi-tag tool">${esc(t)}</span>`).join('')}</div>
         </div>`;
@@ -3583,7 +3582,7 @@
           + (it.attached
             ? (caseObj ? `<div class="fi-casebox"><span class="fi-cl">Case</span><span class="fi-cname">${esc(caseObj.name)}</span>${aiAll}</div>` : '')
             : `<div class="fi-casebox"><span class="fi-cl">Case</span><select id="fi-move" title="File this import in a case, or take it out"></select>${aiAll}</div>`);
-        // The same lock as on a scan card: private (closed) or on Public files (open).
+        // The same lock as on a scan card: private (closed) or on Public (open).
         const lock = document.createElement('button');
         lock.className = 'btn btn-sm fi-lock';
         lock.style.marginLeft = 'auto';
@@ -3593,7 +3592,7 @@
           const it = cur();
           lock.classList.remove('sure');
           lock.innerHTML = it.shared ? '&#128275;' : '&#128274;';
-          lock.title = it.shared ? 'Listed on Public files. Click to make it private again' : 'Private. Click to list it on Public files';
+          lock.title = it.shared ? 'Listed on Public. Click to make it private again' : 'Private. Click to list it on Public';
           lock.style.color = it.shared ? 'var(--muted)' : 'var(--amber)';
         };
         paint();
@@ -3602,11 +3601,11 @@
           e.stopPropagation();  // the card head folds the card on a click
           const makePublic = !cur().shared;
           // Publishing asks twice: the analysis becomes visible to anyone.
-          if (makePublic && !lock.classList.contains('sure')) { lock.classList.add('sure'); lock.title = 'Click again to list it on Public files'; lock.style.color = 'var(--green)'; showToast('Click the lock again to list this file on Public files', 3500); setTimeout(() => { if (lock.isConnected && lock.classList.contains('sure')) paint(); }, 4000); return; }
+          if (makePublic && !lock.classList.contains('sure')) { lock.classList.add('sure'); lock.title = 'Click again to list it on Public'; lock.style.color = 'var(--green)'; showToast('Click the lock again to list this file on Public', 3500); setTimeout(() => { if (lock.isConnected && lock.classList.contains('sure')) paint(); }, 4000); return; }
           try {
             const resp = await fetch('/files/' + encodeURIComponent(importId) + '/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: makePublic }) });
             if (!resp.ok) throw new Error();
-            showToast(makePublic ? 'Listed on Public files' : 'Private again', 2500);
+            showToast(makePublic ? 'Listed on Public' : 'Private again', 2500);
           } catch (err) { showToast('Could not change the visibility of this import', 3000); }
           await filesLoad();
           paint();
@@ -3669,7 +3668,7 @@
           try {
             const r = await fetch('/files/' + encodeURIComponent(vis.dataset.share) + '/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: makePublic }) });
             if (!r.ok) throw new Error();
-            showToast(makePublic ? 'Listed on Public files' : 'Private again', 2500);
+            showToast(makePublic ? 'Listed on Public' : 'Private again', 2500);
           } catch (err) { showToast('Could not change the visibility of this import', 3000); }
           await filesLoad();
           if (_fiPaintLock) _fiPaintLock();

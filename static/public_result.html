@@ -152,7 +152,7 @@
 <body>
 <header>
   <a href="/" class="logo">{{BRAND_A}}<em>{{BRAND_B}}</em></a>
-  <a href="/public" class="btn">&#8592; Public scan</a>
+  <a href="/public" class="btn">&#8592; Public</a>
   <div class="hdr-right">
     <span class="hdr-target" id="hdr-target"></span>
   </div>
@@ -166,7 +166,7 @@
 <footer>
   <div class="footer-inner">
     <div class="footer-copy">&copy; {{YEAR}} <strong>{{APP_NAME}}</strong></div>
-    <div class="footer-links"><a href="/public">Public scan</a><a href="/public/files">Public files</a><a href="/features">Features</a></div>
+    <div class="footer-links"><a href="/public">Public scans</a><a href="/public?view=files">Public files</a><a href="/features">Features</a></div>
   </div>
 </footer>
 <script>
@@ -480,12 +480,12 @@ async function load(){
   if(!id||id==='public_result.html'){
     document.getElementById('content').innerHTML='<div class="loading">Invalid URL</div>';return;
   }
-  // The Team scan viewer (/feed/r/<id>) loads the authed detail endpoint so it
+  // The Internal viewer (/feed/r/<id>) loads the authed detail endpoint so it
   // can show private-but-owned results; the public viewer (/public/r/) does not.
   const isFeed=location.pathname.startsWith('/feed/r/');
   if(isFeed){
     const back=document.querySelector('header .btn');
-    if(back){back.setAttribute('href','/intel');back.innerHTML='&#8592; Team scan';}
+    if(back){back.setAttribute('href','/internal');back.innerHTML='&#8592; Internal';}
   }
   const endpoint=isFeed?'/feed/results/':'/public/results/';
   CURRENT_ID=id;

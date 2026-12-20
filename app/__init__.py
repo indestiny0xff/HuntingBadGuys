@@ -6,6 +6,6 @@ from importlib.metadata import version as _pkg_version
 try:
     __version__ = _pkg_version("hunting-bad-guys")
 except PackageNotFoundError:  # running from a checkout without an installed package
-    __version__ = "1.5.1"
+    __version__ = "1.5.2"
 
 __all__ = ["__version__"]

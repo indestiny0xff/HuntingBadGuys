@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     admin_password: str = ""
     # Where "request access" emails are sent. Empty disables the request form.
     access_request_email: str = ""
-    # Usernames hidden from the Team scan feed (for example a bulk ingest account).
+    # Usernames hidden from the Internal feed (for example a bulk ingest account).
     feed_exclude_usernames: str = ""
 
     # ── Single sign-on (OpenID Connect) ────────────────────────────────────────

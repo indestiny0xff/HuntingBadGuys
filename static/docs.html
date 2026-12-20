@@ -143,9 +143,8 @@
   <a href="/" class="logo"><span class="logo-wm">{{BRAND_A}}<em>{{BRAND_B}}</em></span></a>
   <div class="hdr-right">
     <a href="/app" class="btn">App</a>
-    <a href="/intel" class="btn" id="nav-intel" style="display:none">Team scan</a>
-    <a href="/" class="btn">Public scan</a>
-    <a href="/public/files" class="btn">Public files</a>
+    <a href="/internal" class="btn" id="nav-intel" style="display:none">Internal</a>
+    <a href="/public" class="btn">Public</a>
     <a href="/blog" class="btn">Blog</a>
     <a href="/docs" class="btn" aria-current="page">Docs</a>
     <div class="theme-menu"><button type="button" class="btn theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:var(--text)"></span>Black</button></div></div>
@@ -170,7 +169,7 @@
 <ol>
   <li>Open the address of your server and sign in. A new teammate creates an account on the sign-in page with the invite code the administrator gave them, or signs in with single sign-on when it is configured.</li>
   <li>You land on the <b>App</b> page. The left column holds your folders and cases, the scan form, the saved-results filter, alerts and notifications. Results appear on the right.</li>
-  <li>The header leads everywhere else: <span class="ui">Files</span>, then the feeds (<span class="ui">Team scan</span>, <span class="ui">Public scan</span>, <span class="ui">Public files</span>) and <span class="ui">Blog</span>, <span class="ui">Assistant</span>, <span class="ui">Coworking</span>, <span class="ui">Teams</span>, <span class="ui">API</span>, and <span class="ui">Admin</span> for administrators.</li>
+  <li>The header leads everywhere else: <span class="ui">Files</span>, then the feeds (<span class="ui">Internal</span> and <span class="ui">Public</span>, each with scans and files) and <span class="ui">Blog</span>, <span class="ui">Assistant</span>, <span class="ui">Coworking</span>, <span class="ui">Teams</span>, <span class="ui">API</span>, and <span class="ui">Admin</span> for administrators.</li>
   <li>Press <span class="ui">Guide</span> for a setup checklist and a guided tour of the page.</li>
 </ol>
 <figure><img src="/docs/img/app.jpg" alt="The App page: cases and scan form on the left, results on the right" loading="lazy"/><figcaption>The App page with a case selected and one result opened on its DNS section.</figcaption></figure>
@@ -284,7 +283,7 @@
 <p><b>Filing an import later.</b> Open the import on the Files page: the line above the card has a <span class="ui">Case</span> list (shown as folder / case). Pick a case to move the import into it, or <span class="ui">No case</span> to take it out. An import that joined a scanned domain follows that domain's case.</p>
 <p><b>AI on every file of a case.</b> The bar above an open import shows its <span class="ui">Case</span> and, next to it, an <span class="ui">AI</span> button. It runs the reverse agent on every analysed file of that case, imports and files found on its scanned sites alike, one after the other. A line first tells how many files that is and waits for <span class="ui">Start</span>; then it shows the progress, with <span class="ui">Stop</span> to end after the file in progress. Each file gets an ordinary run, the same as its own <span class="ui">AI</span> button, so the agent can start the tools that file needs, and the answers are in the <span class="ui">Assistant</span>. Files already analysed are left out; one batch covers 20 files at most.</p>
 <p class="tip">Do this before asking about the case in the App: the case agents then find the unpacked members, symbols and decompiled code, and are given the opening lines of each file answer as an earlier reading to check, not as evidence.</p>
-<p><b>Sharing an import.</b> An import is private. To list it on <span class="ui">Public files</span>, tick <span class="ui">Share on Public files</span> before importing, or press the <span class="ui">Private</span> switch of an import in the list, or the lock on the right of the open file (click it twice to publish), and confirm: it turns to <span class="ui">Public</span>. Press it again to make the import private. Files that joined a scanned domain are only listed while that scan is public too.</p>
+<p><b>Sharing an import.</b> An import is private. It is listed under <span class="ui">Internal</span>, <span class="ui">Files</span>, for you and your teams. To list it in the files of the <span class="ui">Public</span> page, tick <span class="ui">Share on Public</span> before importing, or press the <span class="ui">Private</span> switch of an import in the list, or the lock on the right of the open file (click it twice to publish), and confirm: it turns to <span class="ui">Public</span>. Press it again to make the import private. Files that joined a scanned domain are only listed while that scan is public too.</p>
 <p class="warn"><b>Public means anyone.</b> A shared file and its whole analysis (strings, hex preview, decompiled code, macros, AI cleaned source) can be read without signing in. The file itself cannot be downloaded there, and nobody can start a tool on it.</p>
 <p class="tip">An imported file is never executed. Unless you share it, it is private to your account, or to the team of the case you file it in.</p>
 <p class="warn"><b>AI cleaned source is the model's reading.</b> It is written by the assistant from the static analysis, not produced by a decompiler: names and comments are its interpretation. Check a block against the disassembly or the decompiled source before relying on it.</p>
@@ -392,7 +391,8 @@ hig.ports.port == 3389
 
 <h2 id="feeds">Browse the feeds</h2>
 <ol>
-  <li><span class="ui">Public scan</span> lists every scan not marked private. <span class="ui">Team scan</span> is the team feed: your scans and everything filed in the cases of your teams, private scans included.</li>
+  <li><span class="ui">Public</span> lists every scan not marked private. <span class="ui">Internal</span> is the team feed: your scans and everything filed in the cases of your teams, private scans included. It needs a session: without one its address leads to the login page.</li>
+  <li>Each of the two pages has a <span class="ui">Scans</span> / <span class="ui">Files</span> switch above the search bar: <span class="ui">Scans</span> lists sites and IPs, <span class="ui">Files</span> lists the analysed files (see below).</li>
   <li>Use the filter panel (on the left on a desktop screen, behind the filter button on a phone): type, HTTP status, features such as screenshot, root files, open ports, Telegram or wallets, and a date range. Several filters narrow the list together.</li>
   <li>For anything more precise, type an advanced query and press <span class="ui">Run query</span>.</li>
   <li>Click a result to expand it in the list; click it again to fold it. Click its name to open the result on its own page in a new tab.</li>
@@ -400,8 +400,9 @@ hig.ports.port == 3389
 </ol>
 <figure><img src="/docs/img/feed.jpg" alt="The feed with its filter panel" loading="lazy"/><figcaption>A feed with its filter panel.</figcaption></figure>
 
-<h2 id="public-files">Browse the public files</h2>
-<p><span class="ui">Public files</span>, next to <span class="ui">Public scan</span>, lists files instead of sites: every file analysed on a public scan, and every import someone shared. No sign-in is needed.</p>
+<h2 id="public-files">Browse the files</h2>
+<p>On <span class="ui">Public</span>, press <span class="ui">Files</span> in the switch above the search bar: the page lists files instead of sites, every file analysed on a public scan and every import someone shared. No sign-in is needed.</p>
+<p>On <span class="ui">Internal</span>, the same switch lists the files of your scans and imports and of the cases of your teams, private ones included. Each card says <span class="ui">Private</span> or <span class="ui">Public</span>; the <span class="ui">Visibility</span> filter, or <code>visibility == "private"</code> in a query, keeps one kind. An import also has a link that opens it in the Files page.</p>
 <ol>
   <li>Type in the search bar to match a file name, a hash, a domain, a format or a detection.</li>
   <li>Use the filter panel: <span class="ui">Type</span> (programs, documents, scripts, installers, mobile), <span class="ui">Origin</span> (found on a site or imported), what the file is built with (Go, .NET, PyInstaller, Java, Android), its protection (UPX, still packed, high entropy, packer detected, obfuscated), what a document or a script holds (macros, auto-run macro, external link, embedded object, hidden addresses), installers and archives, and the date.</li>
@@ -410,7 +411,7 @@ hig.ports.port == 3389
   <li>Click the file name to open the same analysis on its own page, everything expanded, with an address you can share.</li>
   <li>Click a tag, a type or a value inside a file to filter on it.</li>
 </ol>
-<figure><img src="/docs/img/public-files.jpg" alt="Public files: the filter panel on the left, one card per file with its tags on the right" loading="lazy"/><figcaption>Public files: filters made for files, and one card per file with its tags.</figcaption></figure>
+<figure><img src="/docs/img/public-files.jpg" alt="Public files: the filter panel on the left, one card per file with its tags on the right" loading="lazy"/><figcaption>The Files view: filters made for files, and one card per file with its tags.</figcaption></figure>
 <p class="tip">Tools cannot be started from this page and the file cannot be downloaded: it shows what was already analysed. To put one of your imports here, see <a href="#files">the Files page</a>.</p>
 <h2 id="similar">Find pages that look alike</h2>
 <ol>
@@ -515,7 +516,7 @@ curl -s -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
 curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"query":"final_status == 200 AND dns.A exists"}' $BASE/api/v1/query
 
-# import a file (never executed); add -F public=true to list it on Public files
+# import a file (never executed); add -F public=true to list it in the public files
 curl -s -H "Authorization: Bearer $KEY" -F file=@sample.exe $BASE/api/v1/files/upload
 
 # unpack an installer or an archive: use the _id and the path of the answer above

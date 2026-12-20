@@ -14,8 +14,14 @@ import pathlib
 import re
 import time
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 
 from .. import db as _db_module
 from ..config import settings
@@ -215,14 +221,41 @@ async def branding_css(theme: str | None = None) -> Response:
 # ── Pages ─────────────────────────────────────────────────────────────────────
 
 
+# Public and Internal are one page each with two views, scans and files,
+# chosen with ?view=. The files view is the same template for both.
+_FILES_VIEW = "public_files.html"
+
+
+def _feed_page(scans: str, view: str | None) -> HTMLResponse:
+    return page_response(_FILES_VIEW if view == "files" else scans)
+
+
+async def signed_in(request: Request) -> bool:
+    """True when the request carries a valid session or API key."""
+    from ..auth import get_current_user
+
+    try:
+        await get_current_user(request, request.cookies.get("_s"))
+    except HTTPException:
+        return False
+    return True
+
+
+def login_redirect(request: Request) -> RedirectResponse:
+    from urllib.parse import quote
+
+    target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    return RedirectResponse(f"/login?next={quote(target, safe='')}", status_code=303)
+
+
 @router.get("/", include_in_schema=False)
-async def index():
-    return page_response("public.html")
+async def index(view: str | None = None):
+    return _feed_page("public.html", view)
 
 
 @router.get("/public", include_in_schema=False)
-async def public_page():
-    return page_response("public.html")
+async def public_page(view: str | None = None):
+    return _feed_page("public.html", view)
 
 
 @router.get("/app", include_in_schema=False)
@@ -235,10 +268,19 @@ async def login_page():
     return page_response("login.html")
 
 
+@router.get("/internal", include_in_schema=False)
+async def internal_page(request: Request, view: str | None = None):
+    """The Internal page (scans and files of the person and its teams).
+    Nothing of it is served without a session."""
+    if not await signed_in(request):
+        return login_redirect(request)
+    return _feed_page("intel.html", view)
+
+
 @router.get("/intel", include_in_schema=False)
 async def intel_page():
-    # The page JS gates on /auth/me and redirects to /login when unauthenticated.
-    return page_response("intel.html")
+    """The former address of the Internal page."""
+    return RedirectResponse("/internal", status_code=308)
 
 
 @router.get("/blog", include_in_schema=False)

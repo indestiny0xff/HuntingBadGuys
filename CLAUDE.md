@@ -161,12 +161,21 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   started. The long lists live under `go.go_symbols`, which `blobs.HEAVY`
   keeps out of results. The Dockerfile checks the download against
   `GORESYM_SHA256`; `tests/test_go.py` checks these.
-- `app/routes/public.py` also serves Public files (`static/public_files.html`
-  at `/public/files`, one file at `/public/files/view`): one document per
-  public file (`_file_doc`: the lean entry plus `name`, `source`, `target`,
-  `domain`, `tags`), queried with the same engine. `static/filefields.js` is
+- Public (`/public`) and Internal (`/internal`, the former Team scan page at
+  `/intel`) are one page each with a Scans / Files switch (`?view=files`).
+  The scans views are `static/public.html` and `static/intel.html`; the
+  files view of both is `static/public_files.html`, which reads
+  `location.pathname` (`INTERNAL`) to pick `/public/files/*` or
+  `/feed/files/*`; one file is at `/public/files/view` or
+  `/internal/files/view`. Internal pages are never served without a session
+  (`pages.signed_in`, redirect to the login page). `app/routes/public.py`
+  builds one document per file (`_file_doc`: the lean entry plus `name`,
+  `source`, `target`, `domain`, `tags`, and on Internal `visibility`),
+  queried with the same engine. Internal files go through
+  `_feed_file_docs` / `_feed_entry_visible`: own files and team cases,
+  private ones included; never widen that without `iam`. `static/filefields.js` is
   the single list of file fields for the query help of every page (plain on
-  Public files, `efa.`-prefixed on the scan pages): add a new file field there.
+  the files views, `efa.`-prefixed on the scan pages): add a new file field there.
   `files.file_tags` is the one place that decides the tags of a file.
 - `app/services/unpack_svc.py` unpacks installers and archives with 7-Zip,
   innoextract and msiextract (the engines behind Universal Extractor 2, which

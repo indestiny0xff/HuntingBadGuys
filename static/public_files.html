@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Public Files - {{APP_NAME}}</title>
+  <title>Public - {{APP_NAME}}</title>
   <meta name="description" content="Public file analysis: programs, documents and scripts found on scanned sites or shared by analysts, with their static analysis."/>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -82,6 +82,12 @@
 
     /* ── Search zone ── */
     .search-zone{padding:1.4rem 0 .6rem}
+    /* Scans / Files switch of the Public and Internal pages */
+    .vswitch{display:inline-flex;gap:2px;padding:3px;background:var(--surf2);border:1px solid var(--border);border-radius:9px;margin-bottom:.75rem}
+    .vswitch a{font-size:.76rem;font-weight:600;color:var(--dim);text-decoration:none;padding:.36rem 1.25rem;border-radius:6px;transition:color .15s}
+    .vswitch a:hover{color:var(--text)}
+    .vswitch a.on{background:var(--surf-s);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.35),inset 0 0 0 1px var(--border2)}
+    :root[data-theme=light] .vswitch a.on{box-shadow:inset 0 0 0 1px var(--border2)}
     .search-bar{display:flex;align-items:center;gap:.55rem;padding:.65rem .9rem;
                 background:var(--surf-s);border:1.5px solid var(--border);border-radius:var(--r);
                 transition:border-color .2s,box-shadow .2s}
@@ -510,21 +516,21 @@
   </div>
   <div class="hdr-right">
     <a href="/app" class="nav-link">App</a>
-    <a href="/intel" class="nav-link" id="nav-intel" style="display:none">Team scan</a>
-    <a href="/" class="nav-link">Public scan</a>
-    <a href="/public/files" class="nav-link">Public files</a>
+    <a href="/internal" class="nav-link" id="nav-intel" style="display:none">Internal</a>
+    <a href="/public" class="nav-link">Public</a>
     <a href="/blog" class="nav-link">Blog</a>
     <div class="theme-menu"><button type="button" class="nav-link theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:var(--text)"></span>Black</button></div></div>
     <button type="button" class="nav-link mode-btn" onclick="hbgToggleMode()" title="Light / dark mode" aria-label="Toggle light or dark mode"><span class="mode-icon">&#9728;</span></button>
   </div>
 </header>
-<script>/* reveal the Team scan link only for authenticated users */
+<script>/* reveal the Internal link only for authenticated users */
 fetch('/auth/me').then(r=>{if(r.ok){const el=document.getElementById('nav-intel');if(el)el.style.display=''}}).catch(()=>{});</script>
 
 <main>
 <div class="container">
-  <div id="single-bar" style="display:none;margin-bottom:.8rem"><a href="/public/files" class="btn" style="text-decoration:none">&#8592; Public files</a></div>
+  <div id="single-bar" style="display:none;margin-bottom:.8rem"><a href="/public?view=files" id="single-back" class="btn" style="text-decoration:none">&#8592; Public files</a></div>
   <div class="search-zone" id="search-zone">
+    <nav class="vswitch" id="vswitch" aria-label="What to list"><a href="/public" id="vs-scans" title="Scanned domains and IPs">Scans</a><a href="/public?view=files" class="on" aria-current="page" id="vs-files" title="Analysed files">Files</a></nav>
     <div class="search-bar" id="search-bar">
       <span class="search-icon">&#8981;</span>
       <input id="search-input" type="text" autocomplete="off" spellcheck="false"
@@ -561,7 +567,15 @@ fetch('/auth/me').then(r=>{if(r.ok){const el=document.getElementById('nav-intel'
           <div class="chips seg">
             <span class="chip on" data-f="source" data-v="all" onclick="setChip(this,'source')">Any</span>
             <span class="chip" data-f="source" data-v="scan" onclick="setChip(this,'source')" title="Downloaded from a scanned site">Found on a site</span>
-            <span class="chip" data-f="source" data-v="import" onclick="setChip(this,'source')" title="Imported by a person and shared">Imported</span>
+            <span class="chip" data-f="source" data-v="import" onclick="setChip(this,'source')" title="Imported by a person">Imported</span>
+          </div>
+        </div>
+        <div class="fp-grp" id="fp-vis" style="display:none">
+          <div class="fp-lbl">Visibility</div>
+          <div class="chips seg">
+            <span class="chip on" data-f="vis" data-v="all" onclick="setChip(this,'vis')">Any</span>
+            <span class="chip" data-f="vis" data-v="private" onclick="setChip(this,'vis')" title="Only you and your teams see it">Private</span>
+            <span class="chip" data-f="vis" data-v="public" onclick="setChip(this,'vis')" title="Also listed on the Public page">Public</span>
           </div>
         </div>
       </div>
@@ -692,7 +706,14 @@ fetch('/auth/me').then(r=>{if(r.ok){const el=document.getElementById('nav-intel'
 let ALL=[], VIEW=[], CACHE={}, RO=0, _total=0;
 const PS=60, PAGE_LIMIT=1000;
 let sortAsc=false, _toastT, _acIdx=-1;
-const F={kind:'all',source:'all',feats:new Set(),text:'',query:'',dateFrom:'',dateTo:''};
+const F={kind:'all',source:'all',vis:'all',feats:new Set(),text:'',query:'',dateFrom:'',dateTo:''};
+/* One template, two pages: Public (anyone) and Internal (signed in: the
+   person's files and those of its teams, private ones included). */
+const INTERNAL=location.pathname.startsWith('/internal');
+const API=INTERNAL?'/feed/files':'/public/files';
+const HOME=INTERNAL?'/internal':'/public';
+const SCAN_VIEW=INTERNAL?'/feed/r/':'/public/r/';
+const IMPORTED_TIP=INTERNAL?'Imported by a person':'Imported by a person and shared';
 
 /* ── Utils ──────────────────────────────────────────────────────────────────*/
 const esc=s=>s==null?'':String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -700,7 +721,7 @@ const ago=iso=>{if(!iso)return '';try{const d=Date.now()-new Date(iso).getTime()
 const fmt=b=>!b?'-':b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB';
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(_toastT);_toastT=setTimeout(()=>t.classList.remove('show'),2400)}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){hideAC();if(document.getElementById('help-modal').classList.contains('open'))toggleHelp()}});
-const viewUrl=f=>'/public/files/view?result_id='+encodeURIComponent(f.result_id)+'&path='+encodeURIComponent(f.path);
+const viewUrl=f=>HOME+'/files/view?result_id='+encodeURIComponent(f.result_id)+'&path='+encodeURIComponent(f.path);
 
 /* Which group of the Type filter a file belongs to. */
 function groupOf(f){
@@ -745,6 +766,7 @@ function clientFilter(pool){
   let out=[...pool];
   if(F.kind!=='all')out=out.filter(f=>groupOf(f)===F.kind);
   if(F.source!=='all')out=out.filter(f=>f.source===F.source);
+  if(F.vis!=='all')out=out.filter(f=>f.visibility===F.vis);
   for(const tag of F.feats){
     if(document.querySelector(`[data-f="feat"][data-v="${CSS.escape(tag)}"]`)?.dataset.q)continue; // asked to the server
     out=out.filter(f=>(f.tags||[]).includes(tag));
@@ -757,7 +779,7 @@ function clientFilter(pool){
   }
   return out;
 }
-function countF(){let n=0;if(F.kind!=='all')n++;if(F.source!=='all')n++;n+=F.feats.size;if(F.text)n++;if(F.query)n++;if(F.dateFrom||F.dateTo)n++;return n}
+function countF(){let n=0;if(F.kind!=='all')n++;if(F.source!=='all')n++;if(F.vis!=='all')n++;n+=F.feats.size;if(F.text)n++;if(F.query)n++;if(F.dateFrom||F.dateTo)n++;return n}
 function updateFUI(){const c=countF();const el=document.getElementById('fcnt');el.style.display=c?'':'none';el.textContent=c;document.getElementById('btn-filter').classList.toggle('active',c>0);const fc=document.getElementById('fp-count');fc.style.display=c?'':'none';fc.textContent=c;syncDatePreset()}
 function _isoDaysAgo(n){return new Date(Date.now()-n*864e5).toISOString().slice(0,10)}
 function setDatePreset(d){F.dateFrom=d==='all'?'':_isoDaysAgo(d);F.dateTo='';document.getElementById('fp-date-from').value=F.dateFrom;document.getElementById('fp-date-to').value='';refresh()}
@@ -768,6 +790,7 @@ function updateATags(){
   if(F.dateFrom||F.dateTo)tags.push({l:`Date: ${F.dateFrom||'any'} to ${F.dateTo||'any'}`,c(){setDatePreset('all')}});
   if(F.kind!=='all')tags.push({l:`Type: ${GROUP_LABEL[F.kind]}`,c(){setChipV('kind','all')}});
   if(F.source!=='all')tags.push({l:F.source==='scan'?'Found on a site':'Imported',c(){setChipV('source','all')}});
+  if(F.vis!=='all')tags.push({l:F.vis==='private'?'Private':'Public',c(){setChipV('vis','all')}});
   for(const v of F.feats)tags.push({l:v,c(){F.feats.delete(v);document.querySelector(`[data-f="feat"][data-v="${CSS.escape(v)}"]`)?.classList.remove('on');refresh()}});
   if(F.query)tags.push({l:'Query active',c(){F.query='';document.getElementById('fp-q').value='';refresh()}});
   window._at=tags;
@@ -788,13 +811,13 @@ async function runQuery(){
   if(!q&&!fq.length){show(ALL);hideModeP();return}
   const btn=document.getElementById('btn-run');btn.textContent='...';
   try{
-    const resp=await fetch('/public/files/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:[...fq,...(q?['('+q+')']:[])].join(' AND ')})});
+    const resp=await fetch(API+'/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:[...fq,...(q?['('+q+')']:[])].join(' AND ')})});
     if(!resp.ok){const d=await resp.json().catch(()=>({}));errEl.textContent='Error: '+(d.detail||resp.status);errEl.style.display='block';btn.textContent='Run query';updateFUI();updateATags();return}
     show(await resp.json());if(q)showModeP('Query');else hideModeP();
   }catch(e){errEl.textContent=e.message;errEl.style.display='block'}
   btn.textContent='Run query';
 }
-function resetAll(){Object.assign(F,{kind:'all',source:'all',feats:new Set(),text:'',query:'',dateFrom:'',dateTo:''});document.getElementById('search-input').value='';document.getElementById('fp-q').value='';document.getElementById('fp-date-from').value='';document.getElementById('fp-date-to').value='';document.getElementById('qerr').style.display='none';document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));document.querySelector('[data-f="kind"][data-v="all"]').classList.add('on');document.querySelector('[data-f="source"][data-v="all"]').classList.add('on');hideModeP();refresh()}
+function resetAll(){Object.assign(F,{kind:'all',source:'all',vis:'all',feats:new Set(),text:'',query:'',dateFrom:'',dateTo:''});document.getElementById('search-input').value='';document.getElementById('fp-q').value='';document.getElementById('fp-date-from').value='';document.getElementById('fp-date-to').value='';document.getElementById('qerr').style.display='none';document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));document.querySelector('[data-f="kind"][data-v="all"]').classList.add('on');document.querySelector('[data-f="source"][data-v="all"]').classList.add('on');document.querySelector('[data-f="vis"][data-v="all"]').classList.add('on');hideModeP();refresh()}
 function showModeP(lbl){const el=document.getElementById('mode-pill');el.className='mode-pill mode-query';el.textContent=lbl;el.style.display=''}
 function hideModeP(){document.getElementById('mode-pill').style.display='none'}
 function toggleSort(){sortAsc=!sortAsc;document.getElementById('sort-btn').innerHTML=sortAsc?'&#8593; Oldest':'&#8595; Newest';sortView();RO=0;render(true)}
@@ -812,7 +835,7 @@ document.getElementById('fp-q').addEventListener('input',()=>showAC());
 document.getElementById('fp-q').addEventListener('blur',()=>setTimeout(hideAC,150));
 
 /* ── Autocomplete and help (fields come from /static/filefields.js) ─────────*/
-const AC_FIELDS=(window.HBG_FILES||{}).fields||[];
+const AC_FIELDS=((window.HBG_FILES||{}).fields||[]).concat(INTERNAL?(window.HBG_FILES||{}).internalFields||[]:[]);
 const AC_OPS=[
   {f:'==',d:'Equals (exact match)',e:'field == "value"'},
   {f:'!=',d:'Not equals',e:'field != "value"'},
@@ -875,8 +898,11 @@ function buildCard(f,i){
   const card=document.createElement('div');card.className='card anim';card.dataset.i=i;
   const t=(f.file_type||'?');const clr=TYPE_COLOR[t]||'var(--muted)';
   const from=f.source==='import'
-    ?`<span class="tag tag-folder" data-origin="import" title="Imported by a person and shared">Imported</span>`
+    ?`<span class="tag tag-folder" data-origin="import" title="${IMPORTED_TIP}">Imported</span>`
     :`<span class="tag tag-case" data-origin="scan" title="Downloaded from this scanned site">Found on a site</span>`;
+  const vis=!INTERNAL||!f.visibility?'':f.visibility==='private'
+    ?`<span class="tag" data-vis="private" title="Only you and your teams see it. Filter on this" style="cursor:pointer">Private</span>`
+    :`<span class="tag" data-vis="public" title="Also listed on the Public page. Filter on this" style="cursor:pointer;color:var(--green);border-color:rgba(16,185,129,.4)">Public</span>`;
   const tags=(f.tags||[]).map(x=>`<span class="tag ftag" data-tag="${esc(x)}" title="Filter on this">${esc(x)}</span>`).join('');
   const where=f.domain||(f.source==='scan'?f.target:'');
   const sub=[f.magic,fmt(f.size),where?'from '+where:'',f.embedded_in?'inside '+f.embedded_in:''].filter(Boolean).join('  \u00b7  ');
@@ -886,7 +912,7 @@ function buildCard(f,i){
       <div class="card-main">
         <div class="card-target" title="${esc(f.path||f.name)}"><a href="${esc(viewUrl(f))}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none" data-open title="Open the whole analysis in its own page">${esc(f.name||f.path)}</a></div>
         <div class="card-sub">${esc(sub)}</div>
-        <div class="card-tags">${from}${tags}</div>
+        <div class="card-tags">${vis}${from}${tags}</div>
       </div>
       <div class="card-right">
         ${f.sha256?`<span class="time-b mono" title="SHA-256 ${esc(f.sha256)}">${esc(f.sha256.slice(0,12))}</span>`:''}
@@ -901,12 +927,13 @@ document.getElementById('results-list').addEventListener('click',e=>{
   if(e.target.closest('[data-open]')||SINGLE)return;
   const tag=e.target.closest('[data-tag]');if(tag){filterByTag(tag.dataset.tag);return}
   const origin=e.target.closest('[data-origin]');if(origin){setChipV('source',origin.dataset.origin);return}
+  const visT=e.target.closest('[data-vis]');if(visT){setChipV('vis',visT.dataset.vis);return}
   const type=e.target.closest('[data-type]');if(type){filterByField('file_type',JSON.stringify(type.dataset.type));return}
   const hdr=e.target.closest('.card-hdr');if(hdr)toggleCard(hdr);
 });
 async function fetchEntry(f){
   const key=f.result_id+'|'+f.path;
-  if(!CACHE[key]){try{const r=await fetch('/public/files/entry?result_id='+encodeURIComponent(f.result_id)+'&path='+encodeURIComponent(f.path));if(r.ok)CACHE[key]=await r.json()}catch{}}
+  if(!CACHE[key]){try{const r=await fetch(API+'/entry?result_id='+encodeURIComponent(f.result_id)+'&path='+encodeURIComponent(f.path));if(r.ok)CACHE[key]=await r.json()}catch{}}
   return CACHE[key];
 }
 async function toggleCard(hdr){
@@ -944,14 +971,16 @@ function renderBody(body,e,partial,allOpen){
     ['Size',e.size!=null?esc(Number(e.size).toLocaleString()+' bytes'):''],
     ['SHA-256',e.sha256?cvHash(e.sha256,'sha256'):''],['MD5',e.md5?cvHash(e.md5,'md5'):''],
     ['Entropy',e.entropy!=null?esc(e.entropy+(e.entropy_label?' ('+e.entropy_label+')':'')):''],
-    ['Origin',e.source==='import'?'Imported by a person and shared':'Found on a scanned site'],
+    ['Origin',e.source==='import'?IMPORTED_TIP:'Found on a scanned site'],
+    ['Visibility',INTERNAL&&e.visibility?(e.visibility==='private'?'Private: only you and your teams':'Public: also listed on the Public page'):''],
     ['Domain',e.domain?cv(e.domain,'domain'):''],
     ['Downloaded from',esc(e.url||'')],
     ['Extracted from',e.embedded_in?cv(e.embedded_in,'embedded_in'):''],
     ['Case',e.case_name?cv(e.case_name,'case_name'):''],['Folder',e.folder_name?cv(e.folder_name,'folder_name'):''],
     ['Seen',esc(e.scanned_at?new Date(e.scanned_at).toLocaleString():'')],
   ]);
-  if(e.source==='scan'&&e.result_id)h+=`<div style="margin-top:.35rem;font-size:.66rem"><a href="/public/r/${esc(e.result_id)}" target="_blank" rel="noopener" style="color:var(--accent)">Open the scan of ${esc(e.target||'this site')}</a></div>`;
+  if(INTERNAL&&e.import_id)h+=`<div style="margin-top:.35rem;font-size:.66rem"><a href="/files?import=${encodeURIComponent(e.import_id)}" style="color:var(--accent)">Open this import in Files</a></div>`;
+  if(e.source==='scan'&&e.result_id)h+=`<div style="margin-top:.35rem;font-size:.66rem"><a href="${SCAN_VIEW}${esc(e.result_id)}" target="_blank" rel="noopener" style="color:var(--accent)">Open the scan of ${esc(e.target||'this site')}</a></div>`;
   if(e.unpacked)h+=`<div class="err-b" style="border-color:rgba(16,185,129,.4);color:var(--green);background:rgba(16,185,129,.08)">Unpacked from ${esc(e.unpacked.packer||'a packer')} before analysis: everything here describes the restored program. Packed original: ${cvHash(e.unpacked.packed_sha256,'unpacked.packed_sha256')} (${esc(fmt(e.unpacked.packed_size))})</div>`;
   if(e.packed)h+=`<div class="err-b">Still packed (${esc(e.packed.packer||'packer')}): ${esc(e.packed.note||'the file could not be restored')}</div>`;
   if(e.error)h+=`<div class="err-b">${esc(e.error)}</div>`;
@@ -1072,7 +1101,7 @@ function render(reset=false){
   if(!VIEW.length&&reset){
     list.innerHTML=ALL.length
       ?`<div class="empty-state"><div class="empty-title">No file matches</div><div class="empty-sub">Try adjusting your filters or query.</div></div>`
-      :`<div class="empty-state"><div class="empty-title">No public file yet</div><div class="empty-sub">Files found on public scans, and imports shared from the Files page, are listed here.</div></div>`;
+      :(INTERNAL?`<div class="empty-state"><div class="empty-title">No file yet</div><div class="empty-sub">Files found by your scans and those of your teams, and the files you import, are listed here, private ones included.</div></div>`:`<div class="empty-state"><div class="empty-title">No public file yet</div><div class="empty-sub">Files found on public scans, and imports shared from the Files page, are listed here.</div></div>`);
     document.getElementById('rcount').innerHTML=`<strong>0</strong> <span>files</span>`;return}
   const frag=document.createDocumentFragment();
   VIEW.slice(RO,RO+PS).forEach((f,k)=>{const c=buildCard(f,RO+k);if(reset)c.style.animationDelay=`${Math.min(k,25)*10}ms`;else c.classList.remove('anim');frag.appendChild(c)});
@@ -1096,7 +1125,7 @@ async function loadSingle(){
   const list=document.getElementById('results-list');
   list.innerHTML='<div class="empty-state"><div class="empty-sub">Loading the analysis...</div></div>';
   const full=await fetchEntry(SINGLE);
-  if(!full){list.innerHTML='<div class="empty-state"><div class="empty-title">File not found</div><div class="empty-sub">It does not exist, or it is private.</div></div>';return}
+  if(!full){list.innerHTML='<div class="empty-state"><div class="empty-title">File not found</div><div class="empty-sub">It does not exist, or you may not see it.</div></div>';return}
   document.title=(full.name||'File')+' - '+document.title;
   VIEW=[full];list.innerHTML='';
   const card=buildCard(full,0);card.classList.add('open');card.classList.remove('anim');
@@ -1104,13 +1133,28 @@ async function loadSingle(){
   list.appendChild(card);
   renderBody(card.querySelector('.card-body'),full,false,true);
 }
+/* Dress the page for Internal: switch, wording, the Visibility filter. */
+function setupPage(){
+  if(!INTERNAL)return;
+  document.title=document.title.replace(/^Public\b/,'Internal');
+  document.getElementById('vs-scans').href='/internal';
+  document.getElementById('vs-files').href='/internal?view=files';
+  const back=document.getElementById('single-back');back.href='/internal?view=files';back.innerHTML='&#8592; Internal files';
+  document.getElementById('fp-vis').style.display='';
+  const logo=document.querySelector('header .logo');
+  if(logo){const b=document.createElement('span');b.className='ro-badge';b.textContent='Internal';b.style.cssText='background:rgba(var(--accent-rgb),.12);border:1px solid rgba(var(--accent-rgb),.3);color:var(--accent);border-radius:5px;padding:.1rem .4rem;font-size:.62rem;font-weight:600';logo.after(b)}
+  document.getElementById('search-input').placeholder='Search your files and those of your teams: names, hashes, domains, formats';
+}
+setupPage();
 async function loadData(){
+  if(INTERNAL){let ok=false;try{ok=(await fetch('/auth/me')).ok}catch{}
+    if(!ok){location.href='/login?next='+encodeURIComponent(location.pathname+location.search);return}}
   if(SINGLE)return loadSingle();
   const list=document.getElementById('results-list');list.innerHTML='';
   for(let i=0;i<8;i++)list.innerHTML+=`<div class="sk-card"><div class="sk sk-b"></div><div class="sk-lines"><div class="sk sk-l w72"></div><div class="sk sk-l w38"></div></div><div class="sk-right"><div class="sk sk-p"></div><div class="sk sk-p"></div></div></div>`;
   try{
     for(let page=1;;page++){
-      const resp=await fetch(`/public/files/list?limit=${PAGE_LIMIT}&page=${page}`);
+      const resp=await fetch(`${API}/list?limit=${PAGE_LIMIT}&page=${page}`);
       if(!resp.ok)throw new Error('HTTP '+resp.status);
       const data=await resp.json();_total=data.total||0;
       ALL=ALL.concat(data.files||[]);

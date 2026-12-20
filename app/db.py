@@ -127,6 +127,7 @@ class _NullDB:
         see_all: bool = False,
         include_public: bool = True,
         case_ids: list[str] | None = None,
+        skip_files: bool = False,
     ) -> tuple[int, list[dict]]:
         return 0, []
 
@@ -934,7 +935,7 @@ class _PostgresDB:
             return None
 
     async def get_result_for_viewer(self, result_id: str, viewer_id: str) -> dict | None:
-        """Like get_result, but applies Team scan feed visibility: a private result
+        """Like get_result, but applies Internal feed visibility: a private result
         is only returned to its owner. Non-private results are returned to anyone."""
         try:
             async with self._pool.acquire() as conn:
@@ -1032,7 +1033,7 @@ class _PostgresDB:
         public page must not depend on it."""
         try:
             async with self._pool.acquire() as conn:
-                # Shared imports (kind "file") have their own page, Public files.
+                # Shared imports (kind "file") have their own view, the files of the Public page.
                 where = "WHERE r.is_private = FALSE AND r.data->>'kind' IS DISTINCT FROM 'file'"
                 params: list = []
                 if kind:
@@ -1074,6 +1075,7 @@ class _PostgresDB:
         see_all: bool = False,
         include_public: bool = True,
         case_ids: list[str] | None = None,
+        skip_files: bool = False,
     ) -> tuple[int, list[dict]]:
         """Authenticated team feed, newest first. The viewer's own results are
         always in; on top of that (see ``iam.feed_scope``):
@@ -1100,6 +1102,8 @@ class _PostgresDB:
                 if exclude_uids:
                     params.append(list(exclude_uids))
                     where += f" AND r.user_id <> ALL(${len(params)})"
+                if skip_files:  # imported files have their own view
+                    where += " AND r.data->>'kind' IS DISTINCT FROM 'file'"
                 if kind:
                     params.append(kind)
                     where += f" AND r.data->>'kind' = ${len(params)}"

@@ -88,7 +88,9 @@ async def test_health_no_auth_required(client):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("path", ["/", "/login", "/app", "/features", "/intel", "/blog"])
+@pytest.mark.parametrize(
+    "path", ["/", "/login", "/app", "/features", "/public?view=files", "/blog"]
+)
 async def test_pages_are_served(client, path):
     r = await client.get(path)
     assert r.status_code == 200

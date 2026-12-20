@@ -30,11 +30,14 @@ Files: `POST /api/v1/files/upload` (multipart form: `file`, and optionally
 result; nothing is executed. The tools of the file view are
 `POST /api/v1/results/{id}/efa/<tool>?path=<file path>` with `go`, `java`,
 `dotnet`, `python`, `office`, `js` and `extract` (unpack an installer or an
-archive). `POST /api/v1/files/{import_id}/share` lists an import on Public
+archive). `POST /api/v1/files/{import_id}/share` lists an import in the public
 files or takes it off. The public feeds need no key:
 `/api/v1/public/results`, `/api/v1/public/files/list` and their `query`
 endpoints, which take the query language (file fields without the `efa.`
-prefix on the files feed).
+prefix on the files feed). `/api/v1/feed/results` and
+`/api/v1/feed/files/list`, with their `query` endpoints, are the Internal
+feeds: the caller's scans and files and those of its teams, private ones
+included; a file there carries `visibility` (`private` or `public`).
 
 `POST /api/v1/llm/batches` (`case_id`) runs the reverse agent on every file of
 a case, one after the other; `GET /api/v1/llm/batches/current` gives the

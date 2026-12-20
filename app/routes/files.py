@@ -181,7 +181,7 @@ def _domain_result(user: UserInDB, domain: str, case_id: str) -> tuple[str, dict
 
 def file_tags(e: dict) -> list[str]:
     """Short labels of what one analysed file is and what was found in it:
-    shown on the file rows, and what the Public files page filters on."""
+    shown on the file rows, and what the files view of the Public page filters on."""
     office = e.get("office") if isinstance(e.get("office"), dict) else {}
     jadx = (e.get("apk") or {}).get("jadx") or e.get("jadx") or {}
     entropy = e.get("entropy")
@@ -239,7 +239,7 @@ def _imports(owner: str, r: dict) -> dict[str, dict[str, Any]]:
                 "case_id": r.get("case_id"),
                 "attached": r.get("kind") != "file",
                 "domain": r.get("target") if r.get("kind") != "file" else r.get("related_domain"),
-                # On the Public files page: shared, and not inside a private scan.
+                # On the files view of the Public page: shared, and not inside a private scan.
                 "shared": bool(e.get("shared")),
                 "public": bool(e.get("shared")) and not r.get("is_private", False),
                 "files": [],
@@ -313,7 +313,7 @@ class ShareRequest(BaseModel):
 async def share_import(
     import_id: str, req: ShareRequest, current_user: UserInDB = Depends(get_current_user)
 ) -> dict[str, Any]:
-    """List one import on the Public files page, or take it off. Files that
+    """List one import on the files view of the Public page, or take it off. Files that
     joined a scanned domain follow that scan too: a private scan stays private."""
     for rid, r in list(_store_for(current_user.id).items()):
         found = _imports(current_user.id, r).get(import_id)
@@ -367,7 +367,7 @@ async def upload_file(
     a new one created in the given folder.
 
     An import is private unless ``public`` is set: it is then listed on the
-    Public files page, with its analysis, for anyone."""
+    files view of the Public page, with its analysis, for anyone."""
     new_case = new_case.strip()
     if case_id:
         iam.authorize_case(current_user, None, case_id, "scan.run")
@@ -473,7 +473,7 @@ async def upload_file(
         target,
         f"{len(entries)} file(s) analysed"
         + (f", attached to {related}" if host else "")
-        + (", shared on Public files" if public else ""),
+        + (", shared on Public" if public else ""),
     )
     log.info("[%s] file import: %s (%d files)", current_user.username, target, len(entries))
     return JSONResponse(

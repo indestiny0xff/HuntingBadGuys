@@ -462,7 +462,7 @@ async def test_branding_css_theme_override(client, monkeypatch):
 
 
 async def test_pages_ship_theme_selector(client):
-    for path in ("/", "/app", "/intel", "/blog", "/features"):
+    for path in ("/", "/app", "/public?view=files", "/blog", "/features"):
         r = await client.get(path)
         assert 'class="theme-menu"' in r.text, path
         assert "hbgApplyTheme" in r.text, path
@@ -589,6 +589,10 @@ async def test_admin_user_endpoints_require_admin(client):
 
 async def test_result_viewer_pages_are_branded(client, monkeypatch):
     monkeypatch.setattr(settings, "app_name", "Acme Threat Lab")
+    # The Internal viewer is not served without a session.
+    r = await client.get("/feed/r/some-id", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login?next=")
+    await _register_and_login(client, "viewer_brand", "password123")
     for path in ("/public/r/some-id", "/feed/r/some-id"):
         r = await client.get(path)
         assert r.status_code == 200
@@ -723,6 +727,9 @@ async def test_api_docs_for_signed_in_users_only(client):
         "/api/v1/public/files/list",
         "/api/v1/public/files/query",
         "/api/v1/public/files/entry",
+        "/api/v1/feed/files/list",
+        "/api/v1/feed/files/query",
+        "/api/v1/feed/files/entry",
     ):
         assert path in paths, path
     assert "/api/v1/files" not in paths and "/api/v1/public/files" not in paths  # pages
