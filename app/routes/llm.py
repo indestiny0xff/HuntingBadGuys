@@ -23,7 +23,13 @@ from ..llm import config as llm_config
 from ..llm import runner
 from ..llm.base import LLMError
 from ..llm.providers import PROVIDERS, build_client, catalogue, list_models
-from ..models import LLMModelsRequest, LLMRunCreate, LLMSettingsUpdate, UserInDB
+from ..models import (
+    LLMBatchCreate,
+    LLMModelsRequest,
+    LLMRunCreate,
+    LLMSettingsUpdate,
+    UserInDB,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -279,6 +285,73 @@ async def create_run(
     if body.scope.case_id:
         audit.record(current_user, "agent.run", body.scope.case_id, run["title"], agent.label)
     return JSONResponse(run, status_code=202)
+
+
+# ── Every file of a case in one go ────────────────────────────────────────────
+
+
+def _batch_agent(name: str):
+    agent = agents_mod.get(name)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Unknown agent")
+    return agent
+
+
+@router.get("/llm/batches/plan")
+async def plan_batch(
+    case_id: str = QParam(..., max_length=64),
+    agent: str = QParam("binary-reverser", max_length=50),
+    skip_done: bool = True,
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """How many files a batch on this case would analyse. Starts nothing."""
+    _require_enabled()
+    iam.require_any(current_user, None, "llm.run")
+    plan = runner.batch_plan(current_user, _batch_agent(agent), case_id, skip_done)
+    plan.pop("files", None)
+    return JSONResponse(plan)
+
+
+@router.post("/llm/batches", status_code=202)
+async def create_batch(
+    body: LLMBatchCreate, current_user: UserInDB = Depends(get_current_user)
+) -> JSONResponse:
+    """Analyse every file of a case, one after the other: each is an ordinary
+    file run (the same as the AI button of that file). Poll
+    ``GET /llm/batches/current`` for progress."""
+    _require_enabled()
+    agent = _batch_agent(body.agent)
+    iam.require_any(current_user, None, "llm.run")
+    cfg = llm_config.resolve(current_user)
+    if not cfg:
+        raise HTTPException(
+            status_code=409,
+            detail="No AI provider is configured. Add a key in Assistant, Settings.",
+        )
+    try:
+        batch = await runner.start_batch(current_user, agent, body.case_id, cfg, body.skip_done)
+    except runner.ScopeError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    audit.record(
+        current_user,
+        "agent.batch",
+        body.case_id,
+        batch["case_name"],
+        f"{agent.label}: {batch['total']} files",
+    )
+    return JSONResponse(batch, status_code=202)
+
+
+@router.get("/llm/batches/current")
+async def current_batch(current_user: UserInDB = Depends(get_current_user)) -> JSONResponse:
+    """The batch in progress, or the last one of this session; null when none."""
+    return JSONResponse(runner.batch_view(current_user.id))
+
+
+@router.delete("/llm/batches/current")
+async def stop_batch(current_user: UserInDB = Depends(get_current_user)) -> dict:
+    """Stop after the file being analysed."""
+    return {"stopping": runner.cancel_batch(current_user.id)}
 
 
 @router.get("/llm/runs")

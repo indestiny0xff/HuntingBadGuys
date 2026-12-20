@@ -222,6 +222,8 @@ class Settings(BaseSettings):
     llm_max_steps: int = 12
     # Simultaneous runs per account.
     llm_max_concurrent_runs: int = 3
+    # "AI on all files of a case" (Files page): files analysed by one batch.
+    llm_batch_max_files: int = 20
 
     # ── Derived helpers ────────────────────────────────────────────────────────
     @property

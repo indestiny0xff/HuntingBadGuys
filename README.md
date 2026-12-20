@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.5.0-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.1-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -135,7 +135,11 @@ analysis, the assistant and the earlier imports all sit on one page.
   Private / Public switch of an import, to list it with its analysis on the
   Public files page.
 - **Ask**: the AI button of a file hands it to the reverse agent, which reads
-  the decompiled code, macros and cleaned scripts.
+  the decompiled code, macros and cleaned scripts. The AI button next to the
+  case of an import does it for every file of that case, one after the other
+  (20 files per batch, `HUNTER_LLM_BATCH_MAX_FILES`); a later question on the
+  case is given the opening of each file answer as an earlier reading to
+  verify.
 - **Come back**: every import stays in the list on the left with what was
   already decompiled; filter it by name, hash or domain.
 - **Link to a project**: name the domain a sample came from and, when that

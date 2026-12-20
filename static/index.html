@@ -263,6 +263,21 @@
     .fi-vis.sure { border-color: var(--amber); color: var(--amber) }
     .fi-banner { border: 1px solid var(--border); border-radius: 9px; background: var(--surf); padding: .6rem .8rem; margin-bottom: .7rem; font-size: .74rem; color: var(--dim); display: flex; gap: .6rem; align-items: center; flex-wrap: wrap }
     .fi-banner b { color: var(--text); font-family: var(--mono) }
+    .fi-origin { display: flex; gap: .3rem .9rem; align-items: baseline; flex-wrap: wrap; min-width: 0 }
+    .fi-casebox { margin-left: auto; display: flex; align-items: stretch; border: 1px solid var(--border2); border-radius: 8px; background: var(--surf2); overflow: hidden; max-width: 100% }
+    .fi-casebox:focus-within { border-color: var(--accent) }
+    .fi-casebox .fi-cl { display: flex; align-items: center; padding: 0 .6rem; font-size: .6rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); border-right: 1px solid var(--border) }
+    .fi-casebox select { border: 0; background: transparent; color: var(--text); font-size: .74rem; font-weight: 600; padding: .38rem 1.6rem .38rem .6rem; min-width: 190px; max-width: 320px; width: auto; border-radius: 0; cursor: pointer; text-overflow: ellipsis }
+    .fi-casebox select:focus { outline: none; box-shadow: none }
+    .fi-casebox .fi-cname { display: flex; align-items: center; padding: .38rem .7rem; font-size: .74rem; font-weight: 600; color: var(--text) }
+    .fi-casebox { gap: .4rem; padding-right: .3rem }
+    .fi-casebox .ai-btn { align-self: center; white-space: nowrap }
+    .fi-casebox .ai-btn:disabled { opacity: .45; cursor: default }
+    .fi-batch { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 9px; background: var(--surf); padding: .55rem .8rem; margin-bottom: .7rem; font-size: .74rem; color: var(--dim); display: flex; gap: .7rem; align-items: center; flex-wrap: wrap }
+    .fi-batch b { color: var(--text) }
+    .fi-batch .fi-bar { flex: 1; min-width: 120px; height: 6px; border-radius: 99px; background: var(--surf3); overflow: hidden }
+    .fi-batch .fi-bar i { display: block; height: 100%; background: var(--accent); transition: width .4s }
+    .fi-batch .fi-bact { margin-left: auto; display: flex; gap: .4rem }
 
     .layout {
       display: flex;
@@ -3443,6 +3458,82 @@
     }
 
     let _fiPaintLock = null;
+
+    // ── AI on every file of a case: a queue of file runs, one at a time ──────
+    let _fiBatch = null, _fiBatchAsking = null, _fiBatchTimer = null;
+    function _fiAiCaseSync(caseId) {
+      const b = document.getElementById('fi-ai-case');
+      if (!b) return;
+      b.dataset.case = caseId || '';
+      b.disabled = !caseId;
+      b.title = caseId ? 'Run the reverse agent on every file of this case, one after the other' : 'File this import in a case first';
+    }
+    function _fiBatchDraw() {
+      const main = document.getElementById('results');
+      if (!main || !document.body.classList.contains('files-mode')) return;
+      let box = document.getElementById('fi-batch');
+      const a = _fiBatchAsking, b = _fiBatch;
+      if (!a && !b) { if (box) box.remove(); return; }
+      if (!box) {
+        box = document.createElement('div'); box.id = 'fi-batch'; box.className = 'fi-batch';
+        const banner = main.querySelector('.fi-banner');
+        if (banner) banner.after(box); else main.prepend(box);
+      }
+      if (a) {
+        const none = !a.to_run;
+        box.innerHTML = `<span><b>${esc(a.case_name)}</b>: ${a.total} file${a.total === 1 ? '' : 's'}`
+          + (a.already ? `, ${a.already} already analysed` : '')
+          + (none ? (a.total ? '. Nothing left to analyse.' : '. No analysed file in this case yet.') : `. Run the reverse agent on <b>${a.to_run}</b> file${a.to_run === 1 ? '' : 's'}, one after the other?`)
+          + (a.left_out ? ` ${a.left_out} more will wait for another run (limit of ${a.cap}).` : '') + `</span>`
+          + `<span class="fi-bact">${none ? (a.already ? '<button class="btn btn-sm" data-b="redo">Analyse them again</button>' : '') : '<button class="btn btn-sm btn-primary" data-b="start">Start</button>'}<button class="btn btn-sm" data-b="cancel">Cancel</button></span>`;
+      } else {
+        const n = b.done + b.failed, run = b.status === 'running';
+        box.innerHTML = `<span><b>${esc(b.case_name)}</b> ${run ? `analysing ${Math.min(n + 1, b.total)} of ${b.total}` + (b.current ? ` <span style="font-family:var(--mono)">${esc(b.current)}</span>` : '') : `${b.done} of ${b.total} analysed` + (b.failed ? `, ${b.failed} failed` : '') + (b.status === 'stopped' ? ' (stopped)' : '')}</span>`
+          + (run ? `<span class="fi-bar"><i style="width:${Math.round(100 * n / Math.max(1, b.total))}%"></i></span>` : (b.note ? `<span style="color:var(--amber)">${esc(b.note)}</span>` : ''))
+          + `<span class="fi-bact">${run ? '<button class="btn btn-sm" data-b="stop">Stop</button>' : '<button class="btn btn-sm" data-b="open">Open the answers</button><button class="btn btn-sm" data-b="hide">Hide</button>'}</span>`;
+      }
+      box.onclick = e => { const k = e.target.closest('[data-b]'); if (k) _fiBatchAct(k.dataset.b); };
+    }
+    async function _fiBatchAsk(caseId, skipDone = true) {
+      if (!caseId) return;
+      if (_fiBatch && _fiBatch.status === 'running') { showToast('A run on all files is already in progress', 3000); return; }
+      try {
+        const r = await fetch('/llm/batches/plan?case_id=' + encodeURIComponent(caseId) + '&skip_done=' + skipDone);
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail || 'Could not read the files of this case');
+        _fiBatchAsking = { ...d, skip_done: skipDone }; _fiBatch = null;
+      } catch (err) { showToast(String(err.message || err), 3500); return; }
+      _fiBatchDraw();
+    }
+    async function _fiBatchAct(what) {
+      const a = _fiBatchAsking;
+      if (what === 'cancel' || what === 'hide') { _fiBatchAsking = null; if (what === 'hide') _fiBatch = null; return _fiBatchDraw(); }
+      if (what === 'redo' && a) return _fiBatchAsk(a.case_id, false);
+      if (what === 'open') { if (window.HBGAI) HBGAI.open(); return; }
+      if (what === 'stop') { await fetch('/llm/batches/current', { method: 'DELETE' }); showToast('Stopping after the file being analysed', 3000); return; }
+      if (what === 'start' && a) {
+        try {
+          const r = await fetch('/llm/batches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ case_id: a.case_id, skip_done: a.skip_done }) });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.detail || 'Could not start');
+          _fiBatch = d; _fiBatchAsking = null;
+        } catch (err) { showToast(String(err.message || err), 4000); return; }
+        _fiBatchDraw(); _fiBatchPoll();
+      }
+    }
+    function _fiBatchPoll() {
+      clearTimeout(_fiBatchTimer);
+      _fiBatchTimer = setTimeout(async () => {
+        try { const r = await fetch('/llm/batches/current'); if (r.ok) { const d = await r.json(); if (d) _fiBatch = d; } } catch (e) {}
+        if (!_fiBatchAsking) _fiBatchDraw();
+        if (_fiBatch && _fiBatch.status === 'running') _fiBatchPoll();
+        else if (_fiBatch) { showToast(`AI on all files: ${_fiBatch.done} analysed` + (_fiBatch.failed ? `, ${_fiBatch.failed} failed` : ''), 4000); if (window.HBGAI && HBGAI.refreshStatus) HBGAI.refreshStatus(); }
+      }, 3000);
+    }
+    async function _fiBatchResume() {
+      // A batch started earlier keeps running on the server: show it again.
+      try { const r = await fetch('/llm/batches/current'); const d = r.ok ? await r.json() : null; if (d && d.status === 'running') { _fiBatch = d; _fiBatchDraw(); _fiBatchPoll(); } } catch (e) {}
+    }
     async function filesLoad() {
       try { const r = await fetch('/files/list'); _fiItems = r.ok ? await r.json() : []; } catch (e) { _fiItems = []; }
       filesRenderList();
@@ -3486,11 +3577,12 @@
         const caseObj = _fiCases.find(x => x.id === it.case_id);
         const banner = document.createElement('div');
         banner.className = 'fi-banner';
-        banner.innerHTML = `<span>Imported <b>${esc(it.target)}</b></span>`
-          + (it.attached ? `<span>Part of the File Analysis of <b>${esc(it.domain)}</b> <a href="/app?open=${encodeURIComponent(it.result_id)}" style="color:var(--accent)">open the domain</a></span>` : (it.domain ? `<span>Linked to <b>${esc(it.domain)}</b> (not scanned yet)</span>` : ''))
+        const aiAll = `<button type="button" class="ai-btn" id="fi-ai-case" title="Run the reverse agent on every file of this case, one after the other">AI</button>`;
+        banner.innerHTML = `<div class="fi-origin"><span>Imported <b>${esc(it.target)}</b></span>`
+          + (it.attached ? `<span>Part of the File Analysis of <b>${esc(it.domain)}</b> <a href="/app?open=${encodeURIComponent(it.result_id)}" style="color:var(--accent)">open the domain</a></span>` : (it.domain ? `<span>Linked to <b>${esc(it.domain)}</b> (not scanned yet)</span>` : '')) + `</div>`
           + (it.attached
-            ? (caseObj ? `<span>Case <b>${esc(caseObj.name)}</b></span>` : '')
-            : `<label style="margin-left:auto;display:flex;align-items:center;gap:.4rem">Case <select id="fi-move" style="width:auto;min-width:170px;padding:.25rem .4rem;font-size:.72rem" title="File this import in a case, or take it out"></select></label>`);
+            ? (caseObj ? `<div class="fi-casebox"><span class="fi-cl">Case</span><span class="fi-cname">${esc(caseObj.name)}</span>${aiAll}</div>` : '')
+            : `<div class="fi-casebox"><span class="fi-cl">Case</span><select id="fi-move" title="File this import in a case, or take it out"></select>${aiAll}</div>`);
         // The same lock as on a scan card: private (closed) or on Public files (open).
         const lock = document.createElement('button');
         lock.className = 'btn btn-sm fi-lock';
@@ -3531,10 +3623,15 @@
             const resp = await fetch('/store/' + encodeURIComponent(it.result_id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ case_id: move.value || null }) });
             if (!resp.ok) { showToast('Could not move this import', 3000); move.value = it.case_id || ''; return; }
             it.case_id = move.value || null;
+            _fiAiCaseSync(it.case_id);
             filesRenderList();
             showToast(move.value ? 'Import filed in the case' : 'Import taken out of its case', 2500);
           });
         }
+        const aiCase = document.getElementById('fi-ai-case');
+        if (aiCase) aiCase.addEventListener('click', () => _fiBatchAsk(aiCase.dataset.case));
+        _fiAiCaseSync(it.case_id);
+        _fiBatchDraw();
         const card = main.querySelector('.card');
         if (!card) return;
         // On the right of the card, where a scan has its lock.
@@ -3632,6 +3729,7 @@
     }
     async function _fiLoadCases() {
       try { const r = await fetch('/cases'); if (r.ok) { const d = await r.json(); _fiCases = Array.isArray(d) ? d : (d.cases || []); } } catch (e) {}
+      _fiBatchResume();
       _fiFillCases();
     }
 

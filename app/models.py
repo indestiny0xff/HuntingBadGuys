@@ -494,6 +494,14 @@ class LLMScope(BaseModel):
     selection: str | None = Field(default=None, max_length=20000)  # highlighted text
 
 
+class LLMBatchCreate(BaseModel):
+    """Analyse every file of a case with one agent."""
+
+    case_id: str = Field(min_length=1, max_length=64)
+    agent: str = Field(default="binary-reverser", min_length=2, max_length=50)
+    skip_done: bool = True  # leave out the files this agent already analysed
+
+
 class LLMRunCreate(BaseModel):
     agent: str = Field(min_length=2, max_length=50)
     scope: LLMScope

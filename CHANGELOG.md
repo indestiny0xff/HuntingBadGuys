@@ -7,6 +7,23 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-20
+
+### Added
+
+- Files page: an AI button next to the case of an import runs the reverse
+  agent on every analysed file of that case, one after the other, with a
+  confirmation, a progress line and Stop. Files already analysed are skipped;
+  `HUNTER_LLM_BATCH_MAX_FILES` (20) caps a batch, and three errors in a row
+  stop it. Also `POST /llm/batches` in the API.
+- A run on a case or its report is given the opening lines of the earlier
+  file answers of that case, marked as a previous model reading to verify and
+  kept outside the evidence.
+
+### Changed
+
+- The bar above an open import: the case selector is one labelled box.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added

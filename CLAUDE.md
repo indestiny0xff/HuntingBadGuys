@@ -143,6 +143,13 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   `unpacked` (packer, sizes, both hashes), and the packed original is stored
   beside it (`blobs.get_packed`). Tools must read `blobs.get_raw`, never
   re-download the URL, or they would get the packed file again.
+- AI on all files of a case (`runner.start_batch`, `/llm/batches`, the AI
+  button next to Case on the Files page) is only a queue of ordinary file
+  runs, one at a time, capped by `llm_batch_max_files`: keep it that way, it
+  must never give a case run the file tools. `runner.file_verdicts` hands a
+  case or report run the opening of earlier file answers in its own
+  `<earlier_file_analysis>` block, without code and outside `<evidence>`:
+  model output is never mixed into evidence.
 - AI cleaned source: `runner._keep_cleaned_source` copies the fenced code
   blocks of the "Cleaned source" section of a file-scoped run into the entry's
   `ai_source` (run id, agent, model, blocks). It is the runner that stores it,

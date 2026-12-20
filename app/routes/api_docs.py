@@ -36,6 +36,10 @@ files or takes it off. The public feeds need no key:
 endpoints, which take the query language (file fields without the `efa.`
 prefix on the files feed).
 
+`POST /api/v1/llm/batches` (`case_id`) runs the reverse agent on every file of
+a case, one after the other; `GET /api/v1/llm/batches/current` gives the
+progress and `DELETE` stops it.
+
 The assistant is scriptable too: `POST /api/v1/llm/runs` starts an agent on a
 case, a result or a file and `GET /api/v1/llm/runs/{id}` returns the stored answer."""
 
