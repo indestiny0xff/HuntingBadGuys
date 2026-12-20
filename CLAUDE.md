@@ -57,7 +57,12 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   function on request) and `services/deobf_svc.py` (pure byte transforms:
   never execute a sample to decode it).
   Routes are in `app/routes/llm.py` (also `/onboarding`). Agents never get
-  write or network tools; evidence is untrusted and must stay marked as such.
+  network tools, and never a tool that writes what they choose; evidence is
+  untrusted and must stay marked as such. The one tool that starts work,
+  `run_file_tool`, only runs the fixed static tools of the file view through
+  `extraction.run_file_tool` (the same function as the buttons), and the
+  runner hands it over only for a run on one file whose results the person
+  may analyse (`scan.run`).
 - `static/access.js` adapts the app to the caller's permissions (hidden
   buttons, team picker, review panel, editor lock, activity); styles live in
   `static/assistant.css`. The server check is always the source of truth.

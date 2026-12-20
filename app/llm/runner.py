@@ -67,6 +67,7 @@ class _Scope:
         self.entry: dict | None = None
         self.title = ""
         self.previous: dict | None = None  # finished run this one follows up on
+        self.may_analyse = False  # the person may start file tools on the result
         kind = scope.type
 
         if kind in ("result", "file"):
@@ -74,6 +75,11 @@ class _Scope:
                 user, None, scope.result_id or "", "llm.run"
             )
             self.results = [self.result]
+            try:
+                iam.authorize_result(user, None, scope.result_id or "", "scan.run")
+                self.may_analyse = True
+            except Exception:
+                self.may_analyse = False
             self.title = str(self.result.get("target", ""))
             case = repo.find_case(self.result.get("case_id"))[1]
             self.case = case.model_dump() if case else None
@@ -359,7 +365,10 @@ async def _execute(run: dict, agent: agents_mod.Agent, scope: _Scope, cfg: Resol
             scope.entry = await blobs.full_entry(str((scope.result or {}).get("_id")), scope.entry)
         await _prepare(run, agent, scope)
         evidence = scope.evidence(settings.llm_max_context_chars)
-        toolbox = Toolbox(scope.results, list(agent.tools))
+        # Tools that start an analysis are only handed over for a run on one
+        # file whose results the person could analyse with the buttons.
+        analyse_as = scope.owner if scope.entry is not None and scope.may_analyse else None
+        toolbox = Toolbox(scope.results, list(agent.tools), owner=analyse_as)
         tools = toolbox.specs() if scope.results else []
         system = agents_mod.system_prompt(agent)
         prompt = _request_text(agent, scope, run.get("question", ""), evidence)

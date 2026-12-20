@@ -17,6 +17,16 @@ from . import context as ctx
 
 _MAX_OUT = 40_000
 _MAX_ON_DEMAND = 40  # functions one run may have decompiled on request
+_MAX_TOOL_RUNS = 4  # file tools (decompilers, unpackers) one run may start
+# What each file tool adds to the evidence, by key of the file digest.
+_TOOL_KEYS = {
+    "go": ("go",),
+    "java": ("java_classes",),
+    "dotnet": ("dotnet", "dotnet_classes"),
+    "python": ("python", "python_modules"),
+    "office": ("office",),
+    "javascript": ("javascript",),
+}
 
 _SECTIONS: dict[str, tuple[str, ...]] = {
     "dns": ("dns",),
@@ -224,6 +234,24 @@ _SPECS: dict[str, dict[str, Any]] = {
             ["result_id", "path", "class_path"],
         ),
     },
+    "run_file_tool": {
+        "description": "Start one static analysis tool on the file when the evidence says its "
+        "result is missing (a note such as 'not recovered yet', 'not decompiled yet', 'not "
+        "deobfuscated yet'): 'go' (GoReSym symbols of a Go program), 'java' (JADX on a JAR, DEX "
+        "or class file), 'dotnet' (deobfuscation and C# decompilation), 'python' (PyInstaller "
+        "unpacking and bytecode decompilation), 'office' (macros, links and embedded objects of "
+        "a document), 'javascript' (deobfuscation of a script). The tool reads the file and "
+        "never runs it; its result is kept with the file and returned as a summary. It can take "
+        "a minute, and a run may start only a few: use it when you need what it gives.",
+        "parameters": _schema(
+            {
+                "result_id": _RID,
+                "path": _PATH,
+                "tool": {"type": "string", "enum": list(_TOOL_KEYS)},
+            },
+            ["result_id", "path", "tool"],
+        ),
+    },
     "search_go_symbols": {
         "description": "Search what GoReSym recovered from a Go program: function names with "
         "their addresses, types and interfaces with their definition, source file paths and "
@@ -268,9 +296,16 @@ class ToolFailure(Exception):
 
 
 class Toolbox:
-    def __init__(self, results: list[dict], names: list[str]) -> None:
+    def __init__(self, results: list[dict], names: list[str], owner: str | None = None) -> None:
+        """``owner`` is the account holding the results, given only when the
+        person who started the run may analyse them: without it the tools
+        that start an analysis are left out."""
         self._results = {str(r.get("_id")): r for r in results if r.get("_id")}
-        self._names = [n for n in names if n in _SPECS]
+        self._owner = owner
+        self._tool_runs = 0
+        self._names = [
+            n for n in names if n in _SPECS and (n != "run_file_tool" or owner is not None)
+        ]
         self._decompiled = 0  # functions decompiled on request during this run
         self._unpacked: dict[tuple[str, str, str], bytes] = {}  # restored UPX files
 
@@ -283,6 +318,7 @@ class Toolbox:
         target = (result or {}).get("target", "")
         detail = (
             args.get("section")
+            or args.get("tool")
             or args.get("function")
             or args.get("class_path")
             or args.get("contains")
@@ -610,6 +646,41 @@ class Toolbox:
         elif mod.get("partial"):
             note = "# decompilation is incomplete: some blocks are missing or wrong\n"
         return note + ctx.clip_text(mod.get("source") or "", 30_000)
+
+    async def _run_file_tool(self, args: dict) -> Any:
+        from fastapi import HTTPException
+
+        from ..routes import extraction
+
+        tool = str(args.get("tool") or "")
+        if tool not in _TOOL_KEYS:
+            raise ToolFailure(f"Unknown tool. Choose one of: {', '.join(_TOOL_KEYS)}.")
+        if self._owner is None:
+            raise ToolFailure("Starting an analysis is not allowed in this run.")
+        result = self._result(args)
+        entry = await self._entry(args)
+        stored = {"go": "go", "java": "jadx", "dotnet": "dotnet", "python": "python"}
+        stored.update({"office": "office", "javascript": "jsdeobf"})
+        if (entry.get(stored[tool]) or {}).get("status") == "ok":
+            raise ToolFailure("This tool already ran on the file: its result is in the evidence.")
+        if self._tool_runs >= _MAX_TOOL_RUNS:
+            raise ToolFailure(
+                f"{_MAX_TOOL_RUNS} tools were already started in this run. Work from their results."
+            )
+        self._tool_runs += 1
+        rid, path = str(result.get("_id", "")), str(entry.get("path", ""))
+        try:
+            out = await extraction.run_file_tool(tool, self._owner, result, rid, path)
+        except HTTPException as exc:
+            raise ToolFailure(f"{tool}: {exc.detail}") from exc
+        if out.get("status") != "ok":
+            raise ToolFailure(f"{tool}: {out.get('error') or out.get('status') or 'no result'}")
+        digest = ctx.file_digest(await self._entry(args), None, 24_000)
+        summary = {key: digest[key] for key in _TOOL_KEYS[tool] if key in digest}
+        added = [e.get("path") for e in out.get("efa") or [] if e.get("embedded_in") == path]
+        if added:
+            summary["embedded_files_added"] = added[:20]
+        return {"tool": tool, "status": "ok", **summary}
 
     async def _search_go_symbols(self, args: dict) -> Any:
         from ..services import go_svc

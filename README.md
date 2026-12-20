@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.4.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.4.3-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -637,9 +637,12 @@ Screenshots and raw file bytes are never sent. To keep evidence in house,
 point the assistant at a model you host, or set `HUNTER_LLM_ENABLED=false`.
 
 Scanned content is written by the people under investigation, so agents
-receive it as marked, untrusted evidence, can only call read-only tools over
-the results of the account that started the run, and their answers are
-rendered as sanitised markdown.
+receive it as marked, untrusted evidence, can only call tools over the results
+of the account that started the run, and their answers are rendered as
+sanitised markdown. Those tools read; the one exception lets the reverse agent
+start, on the file it was given, the same static analysis tools as the buttons
+of the file view (decompilers, unpackers, document and script analysis). No
+agent can reach the network, write what it chooses, or run a sample.
 
 ### Custom agents
 

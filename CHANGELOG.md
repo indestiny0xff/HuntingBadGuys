@@ -7,6 +7,19 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-20
+
+### Added
+
+- The reverse agent can start a file tool itself during a run a person
+  started on a file: GoReSym, JADX, the .NET and Python decompilers, the
+  document analysis and the JavaScript deobfuscator. It does so when the
+  evidence says that result is missing, the result is kept with the file as
+  with the button, and the run's steps show it. It is limited to four tools a
+  run, to people who may analyse the result themselves (`scan.run`), and to
+  the same static tools as the buttons: nothing is executed. The buttons are
+  unchanged.
+
 ## [1.4.2] - 2026-12-20
 
 ### Added

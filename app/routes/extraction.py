@@ -489,6 +489,135 @@ async def run_efa_die(
     return JSONResponse(result)
 
 
+# ── File tools: one place that runs them, for the buttons and for the agent ──
+
+FILE_TOOLS = ("go", "java", "dotnet", "python", "office", "javascript")
+
+
+async def _binary_bytes(result_id: str, path: str, entry: dict) -> bytes:
+    """The whole executable behind an entry, or what its hex dump holds."""
+    from ..services import disasm_svc
+
+    data = await blobs.get_raw(result_id, path)  # the whole file, when larger than the dump
+    if not data:
+        if entry.get("hex_size") and entry.get("size") and entry["hex_size"] < entry["size"]:
+            raise HTTPException(
+                status_code=400, detail="Only the beginning of this file was kept: scan it again"
+            )
+        data = disasm_svc._hex_dump_to_bytes(entry.get("hex_dump", ""))
+    if not data:
+        raise HTTPException(status_code=400, detail="No binary data available for this file")
+    return data
+
+
+async def run_file_tool(
+    tool: str, owner: str, r: dict, result_id: str, path: str, password: str = ""
+) -> dict:
+    """Run one static tool on an analysed file and keep its result with the
+    file. Used by the buttons of the file view and, during a run a person
+    started, by the reverse agent. The file is read by the tool, never run.
+    Raises HTTPException(400/404) when the tool does not apply."""
+    entry = await _full_entry(r, result_id, path)
+
+    if tool == "go":
+        from ..services import go_svc
+
+        result = await go_svc.analyse(await _entry_bytes(result_id, path, entry))
+        if result.get("status") == "ok":
+            entry["go"] = result
+            entry["is_go"] = True
+            await _store_entry(owner, r, result_id, entry)
+        return result
+
+    if tool == "dotnet":
+        from ..services import dotnet_svc
+
+        result = await dotnet_svc.analyse(await _binary_bytes(result_id, path, entry))
+        if result.get("status") == "ok":
+            entry["dotnet"] = result
+            entry["is_dotnet"] = True
+            await _store_entry(owner, r, result_id, entry)
+        return result
+
+    if tool == "java":
+        from ..services import apk_svc
+
+        if entry.get("file_type") != "jar":
+            raise HTTPException(status_code=400, detail="Not a Java archive or class file")
+        data = await _entry_bytes(result_id, path, entry)
+        result = await apk_svc.decompile_java(data, str(entry.get("java_kind") or "jar"))
+        if result.get("status") == "ok":
+            entry["jadx"] = result
+            await _store_entry(owner, r, result_id, entry)
+        return result
+
+    if tool == "python":
+        from ..services import pyinst_svc
+
+        result = await pyinst_svc.analyse(await _binary_bytes(result_id, path, entry), None)
+        if result.get("status") == "ok":
+            entry["python"] = result
+            await _store_entry(owner, r, result_id, entry)
+        return result
+
+    if tool == "javascript":
+        from ..services import jsdeobf_svc
+
+        if not entry.get("script_kind"):
+            raise HTTPException(status_code=400, detail="Not a script")
+        raw = await blobs.get_raw(result_id, path)
+        text = raw.decode("utf-8", "replace") if raw else str(entry.get("content") or "")
+        if not text.strip():
+            raise HTTPException(status_code=400, detail="The text of this file was not kept")
+        result = await jsdeobf_svc.deobfuscate(text, str(entry["script_kind"]))
+        if result.get("status") == "ok":
+            entry["jsdeobf"] = result
+            await _store_entry(owner, r, result_id, entry)
+        return result
+
+    if tool == "office":
+        import hashlib
+        import os.path as _osp
+
+        from ..services import office_svc
+
+        data = await _entry_bytes(result_id, path, entry)
+        ext = _osp.splitext(path.lower())[1]
+        result = await office_svc.analyse(data, password, ext)
+        payloads = result.pop("_payloads", [])
+        if result.get("status") != "ok":
+            return result
+        objects = result.get("objects") or []
+        added: list[dict] = []
+        for index, content in payloads[:12]:
+            obj = objects[index]
+            label = re.sub(r"[^A-Za-z0-9._ ()-]", "_", str(obj.get("name") or "")).strip(". ")[:80]
+            child = f"{path}!{index + 1}-{label or 'object.bin'}"
+            analysis = await efa_svc.analyse_bytes(content, child)
+            analysis.setdefault("_raw", content)
+            full = {
+                "path": child,
+                "url": "",
+                "embedded_in": path,
+                "size": len(content),
+                "sha256": hashlib.sha256(content).hexdigest(),
+                **analysis,
+            }
+            for key in ("uploaded", "import_id", "imported_at", "import_name"):
+                if entry.get(key) is not None:
+                    full[key] = entry[key]
+            obj["entry_path"] = child
+            added.append(await blobs.put(result_id, full))
+        if added:
+            fresh = {e["path"] for e in added}
+            r["efa"] = [x for x in r.get("efa") or [] if x.get("path") not in fresh] + added
+        entry["office"] = result
+        await _store_entry(owner, r, result_id, entry)
+        return {**result, "efa": r.get("efa") if added else None}
+
+    raise HTTPException(status_code=400, detail="Unknown file tool")
+
+
 @router.post("/results/{result_id}/efa/dotnet")
 async def run_efa_dotnet(
     result_id: str,
@@ -497,27 +626,8 @@ async def run_efa_dotnet(
 ) -> JSONResponse:
     """Deobfuscate (when an obfuscator is detected) and decompile a .NET file
     to C#. The sample is read by the tools, never executed."""
-    from ..services import dotnet_svc
-
     owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
-    entry = await _full_entry(r, result_id, path)
-    data = await blobs.get_raw(result_id, path)  # the whole file, when larger than the dump
-    if not data:
-        from ..services import disasm_svc
-
-        if entry.get("hex_size") and entry.get("size") and entry["hex_size"] < entry["size"]:
-            raise HTTPException(
-                status_code=400, detail="Only the beginning of this file was kept: scan it again"
-            )
-        data = disasm_svc._hex_dump_to_bytes(entry.get("hex_dump", ""))
-    if not data:
-        raise HTTPException(status_code=400, detail="No binary data available for this file")
-    result = await dotnet_svc.analyse(data)
-    if result.get("status") == "ok":
-        entry["dotnet"] = result
-        entry["is_dotnet"] = True
-        await _store_entry(owner, r, result_id, entry)
-    return JSONResponse(result)
+    return JSONResponse(await run_file_tool("dotnet", owner, r, result_id, path))
 
 
 @router.post("/results/{result_id}/efa/go")
@@ -529,17 +639,8 @@ async def run_efa_go(
     """Recover the symbols of a Go program with GoReSym: Go version, module,
     dependencies, build settings, functions, types and strings. The sample is
     parsed, never executed."""
-    from ..services import go_svc
-
     owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
-    entry = await _full_entry(r, result_id, path)
-    data = await _entry_bytes(result_id, path, entry)
-    result = await go_svc.analyse(data)
-    if result.get("status") == "ok":
-        entry["go"] = result
-        entry["is_go"] = True
-        await _store_entry(owner, r, result_id, entry)
-    return JSONResponse(result)
+    return JSONResponse(await run_file_tool("go", owner, r, result_id, path))
 
 
 async def _entry_bytes(result_id: str, path: str, entry: dict) -> bytes:
@@ -565,18 +666,8 @@ async def run_efa_java(
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Decompile a JAR, WAR, AAR, DEX or class file to Java with JADX."""
-    from ..services import apk_svc
-
     owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
-    entry = await _full_entry(r, result_id, path)
-    if entry.get("file_type") != "jar":
-        raise HTTPException(status_code=400, detail="Not a Java archive or class file")
-    data = await _entry_bytes(result_id, path, entry)
-    result = await apk_svc.decompile_java(data, str(entry.get("java_kind") or "jar"))
-    if result.get("status") == "ok":
-        entry["jadx"] = result
-        await _store_entry(owner, r, result_id, entry)
-    return JSONResponse(result)
+    return JSONResponse(await run_file_tool("java", owner, r, result_id, path))
 
 
 class _OfficeRequest(BaseModel):
@@ -593,46 +684,10 @@ async def run_efa_office(
     """Macros, indicators, links and embedded objects of an Office or RTF
     document (oletools). The document is parsed, never opened or run. Each
     embedded object becomes a file of the result, analysed like the others."""
-    import hashlib
-    import os.path as _osp
-
-    from ..services import office_svc
-
     owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
-    entry = await _full_entry(r, result_id, path)
-    data = await _entry_bytes(result_id, path, entry)
-    ext = _osp.splitext(path.lower())[1]
-    result = await office_svc.analyse(data, req.password if req else "", ext)
-    payloads = result.pop("_payloads", [])
-    if result.get("status") != "ok":
-        return JSONResponse(result)
-    objects = result.get("objects") or []
-    added: list[dict] = []
-    for index, content in payloads[:12]:
-        obj = objects[index]
-        label = re.sub(r"[^A-Za-z0-9._ ()-]", "_", str(obj.get("name") or "")).strip(". ")[:80]
-        child = f"{path}!{index + 1}-{label or 'object.bin'}"
-        analysis = await efa_svc.analyse_bytes(content, child)
-        analysis.setdefault("_raw", content)
-        full = {
-            "path": child,
-            "url": "",
-            "embedded_in": path,
-            "size": len(content),
-            "sha256": hashlib.sha256(content).hexdigest(),
-            **analysis,
-        }
-        for key in ("uploaded", "import_id", "imported_at", "import_name"):
-            if entry.get(key) is not None:
-                full[key] = entry[key]
-        obj["entry_path"] = child
-        added.append(await blobs.put(result_id, full))
-    if added:
-        fresh = {e["path"] for e in added}
-        r["efa"] = [x for x in r.get("efa") or [] if x.get("path") not in fresh] + added
-    entry["office"] = result
-    await _store_entry(owner, r, result_id, entry)
-    return JSONResponse({**result, "efa": r.get("efa") if added else None})
+    return JSONResponse(
+        await run_file_tool("office", owner, r, result_id, path, req.password if req else "")
+    )
 
 
 @router.post("/results/{result_id}/efa/js")
@@ -644,21 +699,8 @@ async def run_efa_js(
     """Deobfuscate a script, or the inline scripts of a page. The script is
     rewritten as a syntax tree, never run as a program (see jsdeobf_svc for
     what the optional sandbox evaluates)."""
-    from ..services import jsdeobf_svc
-
     owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
-    entry = await _full_entry(r, result_id, path)
-    if not entry.get("script_kind"):
-        raise HTTPException(status_code=400, detail="Not a script")
-    raw = await blobs.get_raw(result_id, path)
-    text = raw.decode("utf-8", "replace") if raw else str(entry.get("content") or "")
-    if not text.strip():
-        raise HTTPException(status_code=400, detail="The text of this file was not kept")
-    result = await jsdeobf_svc.deobfuscate(text, str(entry["script_kind"]))
-    if result.get("status") == "ok":
-        entry["jsdeobf"] = result
-        await _store_entry(owner, r, result_id, entry)
-    return JSONResponse(result)
+    return JSONResponse(await run_file_tool("javascript", owner, r, result_id, path))
 
 
 @router.post("/results/{result_id}/efa/python")
@@ -671,22 +713,20 @@ async def run_efa_python(
     """Unpack a PyInstaller program (or read a .pyc file) and decompile its
     Python bytecode. With `module`, decompile one more module of the program.
     The sample is read by the tools, never executed."""
-    from ..services import disasm_svc, pyinst_svc
+    from ..services import pyinst_svc
 
     owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
+    if module is None:
+        return JSONResponse(await run_file_tool("python", owner, r, result_id, path))
     entry = await _full_entry(r, result_id, path)
-    data = await blobs.get_raw(result_id, path)  # the whole file, when larger than the dump
-    if not data:
-        if entry.get("hex_size") and entry.get("size") and entry["hex_size"] < entry["size"]:
-            raise HTTPException(
-                status_code=400, detail="Only the beginning of this file was kept: scan it again"
-            )
-        data = disasm_svc._hex_dump_to_bytes(entry.get("hex_dump", ""))
-    if not data:
-        raise HTTPException(status_code=400, detail="No binary data available for this file")
-    result = await pyinst_svc.analyse(data, module)
+    result = await pyinst_svc.analyse(await _binary_bytes(result_id, path, entry), module)
     if result.get("status") != "ok":
         return JSONResponse(result)
+    if isinstance(entry.get("python"), dict):
+        kept = [m for m in entry["python"].get("modules", []) if m.get("path") != module]
+        entry["python"]["modules"] = [*kept, result["module"]]
+    await _store_entry(owner, r, result_id, entry)
+    return JSONResponse(result)
     if module is None:
         entry["python"] = result
     elif isinstance(entry.get("python"), dict):

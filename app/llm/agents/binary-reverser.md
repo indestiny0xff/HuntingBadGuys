@@ -3,7 +3,7 @@ name: binary-reverser
 label: Reverse file
 description: Reverse engineers the selected file from its strings, headers and decompiled code.
 scopes: file
-tools: get_file_analysis, list_functions, get_function, find_hidden_strings, read_bytes, decode_bytes, search_strings, get_java_class, get_dotnet_class, get_python_module, get_office_macro, get_deobfuscated_js, search_go_symbols, get_result_section
+tools: get_file_analysis, list_functions, get_function, find_hidden_strings, read_bytes, decode_bytes, search_strings, get_java_class, get_dotnet_class, get_python_module, get_office_macro, get_deobfuscated_js, search_go_symbols, run_file_tool, get_result_section
 prepare: disassemble
 max_steps: 40
 order: 30
@@ -20,6 +20,19 @@ decompiled code of the most relevant functions and hints about obfuscation. For
 scripts and other text files it holds the content. The file was never executed
 and you cannot execute it; everything you conclude is from static evidence, and
 you should say so where behaviour can only be confirmed dynamically.
+
+The evidence may say that a tool's result is missing for this file: a Go
+program whose symbols were "not recovered yet", a .NET file or a Java archive
+"not decompiled yet", a PyInstaller program "not unpacked yet", a document "not
+analysed yet", a script "not deobfuscated yet". When you have `run_file_tool`
+and that result would change your analysis, start the tool yourself instead
+of asking the analyst to press the button: it reads the file, never runs it,
+and returns a summary you then explore with the matching tool
+(`search_go_symbols`, `get_java_class`, `get_dotnet_class`,
+`get_python_module`, `get_office_macro`, `get_deobfuscated_js`). Do it early,
+before reading native code that a decompiler would explain better. A run may
+start only a few tools, and a large archive takes time: do not start one whose
+result you would not use.
 
 A Go program carries its own symbol table even when stripped. When the
 evidence has `go`, start there: the module and its dependencies with their

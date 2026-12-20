@@ -262,16 +262,16 @@ def file_brief(entry: dict) -> dict:
         }
     if entry.get("is_office"):
         out["office"] = _office_summary(entry.get("office") or {}) or {
-            "note": "Office or RTF document, not analysed yet (the DOC view of the file does it)"
+            "note": "Office or RTF document, not analysed yet (run_file_tool 'office', or the DOC view of the file, does it)"
         }
     if entry.get("script_kind"):
         out["javascript"] = _js_summary(entry.get("jsdeobf") or {}) or {
-            "note": "script, not deobfuscated yet (the JS view of the file does it)"
+            "note": "script, not deobfuscated yet (run_file_tool 'javascript', or the JS view of the file, does it)"
         }
     if entry.get("is_pyinstaller") or entry.get("is_pyc") or entry.get("python"):
         out["python"] = _python_summary(entry.get("python") or {}) or {
             "note": "Python bytecode (PyInstaller program or .pyc), not unpacked yet "
-            "(the Python view of the file does it)"
+            "(run_file_tool 'python', or the Python view of the file, does it)"
         }
     if entry.get("unpacked"):
         unpacked = entry["unpacked"]
@@ -281,13 +281,18 @@ def file_brief(entry: dict) -> dict:
         )
     elif entry.get("packed"):
         out["packed"] = entry["packed"].get("note")
+    if entry.get("file_type") == "jar" and not (entry.get("jadx") or {}).get("classes"):
+        out["java"] = {
+            "note": "Java archive or class file, not decompiled yet "
+            "(run_file_tool 'java', or the JADX view of the file, does it)"
+        }
     if entry.get("is_go") or entry.get("go"):
         out["go"] = _go_summary(entry.get("go") or {}) or {
-            "note": "Go program, symbols not recovered yet (the GO view of the file does it)"
+            "note": "Go program, symbols not recovered yet (run_file_tool 'go', or the GO view of the file, does it)"
         }
     if entry.get("is_dotnet"):
         out["dotnet"] = _dotnet_summary(entry.get("dotnet") or {}) or {
-            "note": "managed .NET file, not decompiled yet (the .NET view of the file does it)"
+            "note": "managed .NET file, not decompiled yet (run_file_tool 'dotnet', or the .NET view of the file, does it)"
         }
     if entry.get("ipa"):
         ipa = entry["ipa"]
