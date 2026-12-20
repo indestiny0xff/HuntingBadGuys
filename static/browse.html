@@ -39,12 +39,34 @@
     .msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.7rem;background:color-mix(in srgb,var(--bg) 92%,transparent);color:var(--text);line-height:1.5;font-size:.85rem;text-align:center;padding:1.5rem}
     .msg small{color:var(--dim);font-size:.74rem;max-width:520px}
     .msg[hidden]{display:none}
+    .msg .btn[hidden]{display:none}
+    .msg .btn{line-height:1.2;font-size:.8rem;padding:.45rem 1rem;color:var(--text)}
     .foot{display:flex;gap:1rem;padding:.35rem .8rem;border-top:1px solid var(--border);font-size:.68rem;color:var(--dim);flex-wrap:wrap}
     .foot b{color:var(--text);font-weight:600}
+    #b-shot.sure{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 45%,var(--border))}
+    .btn-clip.has{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 45%,var(--border))}
+    .btn-clip.new{animation:clipflash 1s ease 3}
+    @keyframes clipflash{50%{background:color-mix(in srgb,var(--amber) 28%,var(--surf2))}}
+    .work{flex:1;min-height:0;display:flex}
+    .clips{width:380px;max-width:46vw;flex-shrink:0;border-left:1px solid var(--border);background:var(--surf);display:flex;flex-direction:column;min-height:0}
+    .clips[hidden]{display:none}
+    .clips-h{display:flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border-bottom:1px solid var(--border);font-size:.78rem;font-weight:600}
+    .clips-h .btn{margin-left:auto}
+    .clips-w{padding:.5rem .8rem;font-size:.7rem;color:var(--dim);border-bottom:1px solid var(--border);line-height:1.5}
+    .clips-w strong{color:var(--amber);font-weight:600}
+    .clips-l{flex:1;min-height:0;overflow:auto;padding:.6rem .8rem;display:flex;flex-direction:column;gap:.7rem}
+    .clip{border:1px solid var(--border);border-radius:7px;background:var(--bg);overflow:hidden}
+    .clip-m{display:flex;align-items:center;gap:.5rem;padding:.35rem .55rem;font-size:.66rem;color:var(--dim);border-bottom:1px solid var(--border)}
+    .clip-m b{color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .clip-m .btn{margin-left:auto;padding:.2rem .55rem;font-size:.66rem}
+    .clip pre{margin:0;padding:.55rem;font-family:var(--mono);font-size:.68rem;line-height:1.5;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;color:var(--text)}
+    .clips-e{color:var(--dim);font-size:.72rem;line-height:1.6}
+    @media(max-width:760px){.work{flex-direction:column}.clips{width:auto;max-width:none;max-height:45%;border-left:0;border-top:1px solid var(--border)}}
   </style>
 </head>
 <body>
   <div class="bar">
+    <a class="btn" id="b-app" href="/app" title="Leave live browsing and return to the app">&#8592; App</a>
     <button class="btn" id="b-back" title="Previous page" disabled>Back</button>
     <button class="btn" id="b-fwd" title="Next page" disabled>Forward</button>
     <button class="btn" id="b-reload" title="Load the page again" disabled>Reload</button>
@@ -53,26 +75,35 @@
       <span class="host" id="host">-</span><span class="url" id="url"></span>
     </div>
     <span class="pill" id="timer" title="Time left in this session">--:--</span>
+    <button class="btn btn-clip" id="b-clip" title="Text the page tried to copy to the clipboard">Clipboard <span id="clip-n">0</span></button>
     <button class="btn" id="b-save" title="Download the current picture" disabled>Save picture</button>
+    <button class="btn" id="b-shot" title="Make what is on screen the screenshot of this result, in place of the one taken by the scan" disabled>Set as screenshot</button>
     <button class="btn btn-end" id="b-end" disabled>End session</button>
   </div>
   <div class="note">
     <span>The page runs on the server, not on this computer: you see pictures of it.</span>
     <span><strong>The site sees the visit</strong> and everything you type into it. Never enter real passwords or personal data.</span>
   </div>
+  <div class="work">
   <div class="stage" id="stage" tabindex="0">
     <div class="screen" id="screen">
       <img id="view" alt="Remote page" width="1280" height="800" draggable="false"
            src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="/>
-      <div class="msg" id="msg"><div id="msg-t">Opening the remote browser...</div><small id="msg-s"></small></div>
+      <div class="msg" id="msg"><div id="msg-t">Opening the remote browser...</div><small id="msg-s"></small><a class="btn" id="msg-app" href="/app" hidden>Back to the app</a></div>
     </div>
+  </div>
+  <aside class="clips" id="clips" hidden aria-label="Clipboard captures">
+    <div class="clips-h"><span>Clipboard captures</span><button class="btn" id="clips-x" title="Hide this panel">Hide</button></div>
+    <div class="clips-w"><strong>Read it, never run it.</strong> This is what the page tried to put in the clipboard, typically a command a fake check asks the visitor to paste. Copy it into a text editor or a report, never into a terminal or the Run box.</div>
+    <div class="clips-l" id="clips-l"></div>
+  </aside>
   </div>
   <div class="foot">
     <span>Target <b id="f-target">-</b></span>
     <span>Hosts contacted <b id="f-hosts">0</b></span>
     <span>Requests blocked <b id="f-blocked">0</b></span>
     <span id="f-tor" hidden>Through Tor</span>
-    <span style="margin-left:auto">Click the page, then type. Downloads are blocked.</span>
+    <span style="margin-left:auto">Click the page, then type. Downloads are blocked. Text the page copies is caught under Clipboard.</span>
   </div>
 
 <script>
@@ -92,14 +123,15 @@
   function show(title,sub){$('msg-t').textContent=title;$('msg-s').textContent=sub||'';msg.hidden=false}
   function setLive(on){
     live=on;
-    for(const id of ['b-back','b-fwd','b-reload','b-home','b-save','b-end'])$(id).disabled=!on;
+    for(const id of ['b-back','b-fwd','b-reload','b-home','b-save','b-shot','b-end'])$(id).disabled=!on;
   }
   function clock(s){const m=Math.floor(s/60),r=s%60;return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
   function ended(reason){
     if(!live&&!sid)return;
     setLive(false);sid='';clearTimeout(timer);
     $('b-save').disabled=!hash;
-    show('Session ended',reason||'Close this window, or press Browse on the result to start again.');
+    show('Session ended',reason||'Go back to the app, or press Browse on the result to start again.');
+    $('msg-app').hidden=false;
   }
 
   async function api(path,opts){
@@ -140,6 +172,7 @@
         $('host').classList.toggle('off',!!host&&!!target&&host!==target&&!host.endsWith('.'+target));
         $('url').textContent=d.url?d.url.replace(/^https?:\/\/[^/]+/,''):'';
         $('f-hosts').textContent=d.hosts;$('f-blocked').textContent=d.blocked;
+        if((d.clips||0)!==clipCount)loadClips(mine);
         remaining=d.remaining;$('timer').textContent=clock(remaining);
         $('timer').classList.toggle('warn',remaining<=30);
         if(remaining<=0){ended('The session reached its time limit.');return}
@@ -149,6 +182,43 @@
     timer=setTimeout(tick,delay);
   }
   function soon(){if(!sid)return;clearTimeout(timer);timer=setTimeout(tick,60)}
+
+  // What the page tried to copy to the clipboard. It is page content: it is
+  // only ever placed with textContent, never as markup.
+  let clipCount=0,clipBusy=false;
+  function drawClips(items,dropped){
+    const list=$('clips-l');list.textContent='';
+    if(!items.length){const e=document.createElement('div');e.className='clips-e';e.textContent='Nothing yet. When the page copies text, for example after you click a fake "I am not a robot" box, it is listed here.';list.appendChild(e);return}
+    items.slice().reverse().forEach(c=>{
+      const box=document.createElement('div');box.className='clip';
+      const meta=document.createElement('div');meta.className='clip-m';
+      const host=document.createElement('b');host.textContent=c.host||'page';host.title=c.url||'';
+      const how=document.createElement('span');how.textContent=clock(c.at||0)+'  '+(c.how||'');
+      const copy=document.createElement('button');copy.className='btn';copy.textContent='Copy';copy.title='Copy this text to your own clipboard';
+      copy.onclick=async()=>{try{await navigator.clipboard.writeText(c.text);copy.textContent='Copied'}catch(e){const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r);copy.textContent='Selected: press Ctrl+C'}setTimeout(()=>copy.textContent='Copy',2200)};
+      meta.append(host,how,copy);
+      const pre=document.createElement('pre');pre.textContent=c.text;
+      box.append(meta,pre);list.appendChild(box);
+    });
+    if(dropped){const e=document.createElement('div');e.className='clips-e';e.textContent=dropped+' more capture'+(dropped===1?' was':'s were')+' not kept (limit reached).';list.appendChild(e)}
+  }
+  async function loadClips(mine){
+    if(clipBusy)return;clipBusy=true;
+    try{
+      const r=await api('/browse/'+mine+'/clipboard');
+      if(r.ok&&mine===sid){
+        const d=await r.json();const items=d.items||[];
+        const grew=items.length>clipCount;clipCount=items.length;
+        $('clip-n').textContent=clipCount;$('b-clip').classList.toggle('has',clipCount>0);
+        drawClips(items,d.dropped||0);
+        if(grew){$('clips').hidden=false;fit();const b=$('b-clip');b.classList.remove('new');void b.offsetWidth;b.classList.add('new')}
+      }
+    }catch(e){}
+    clipBusy=false;
+  }
+  drawClips([],0);
+  $('b-clip').onclick=()=>{$('clips').hidden=!$('clips').hidden;fit()};
+  $('clips-x').onclick=()=>{$('clips').hidden=true;fit();stage.focus()};
 
   function send(ev){
     if(!live)return;
@@ -214,6 +284,31 @@
     const stamp=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
     a.href=view.src;a.download=(target||'page').replace(/[^A-Za-z0-9._-]/g,'_')+'-'+stamp+'.jpg';
     document.body.appendChild(a);a.click();a.remove();
+  };
+  // Back to the app: the tab the app opened is closed, so the person lands
+  // on the app as they left it; otherwise this window goes to the app.
+  function toApp(e){
+    e.preventDefault();
+    if(sid){try{navigator.sendBeacon('/browse/'+sid+'/close')}catch(x){}sid=''}
+    let opened=false;try{opened=!!window.opener&&!window.opener.closed}catch(x){}
+    if(opened)window.close();
+    setTimeout(()=>{location.href='/app'},opened?250:0);
+  }
+  $('b-app').onclick=toApp;$('msg-app').onclick=toApp;
+  // Replace the result's screenshot with what is on screen: two clicks,
+  // since the scan's picture is lost. The server takes the picture.
+  let shotT=null;
+  function shotLabel(text,ms){const b=$('b-shot');b.textContent=text;clearTimeout(shotT);shotT=setTimeout(()=>{b.textContent='Set as screenshot';b.classList.remove('sure')},ms)}
+  $('b-shot').onclick=async()=>{
+    const b=$('b-shot'),mine=sid;if(!mine)return;
+    if(!b.classList.contains('sure')){b.classList.add('sure');shotLabel('Click again to replace',3500);return}
+    b.classList.remove('sure');b.disabled=true;b.textContent='Saving...';
+    try{
+      const r=await api('/browse/'+mine+'/screenshot',{method:'POST'});
+      const d=await r.json().catch(()=>({}));
+      shotLabel(r.ok?'Saved as screenshot':(d.detail||'Could not save'),3000);
+    }catch(e){shotLabel('Could not save',3000)}
+    b.disabled=!live;stage.focus();
   };
   $('b-end').onclick=async()=>{
     const mine=sid;if(!mine)return;

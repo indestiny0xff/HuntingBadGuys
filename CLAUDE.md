@@ -70,7 +70,12 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   are live browsing: one isolated browser context per session, the viewer
   polls `/browse/<id>/frame` for JPEG pictures and posts input events. Every
   request of the page goes through `is_safe_host`; never add an event that
-  lets the viewer send a free URL, a file or script to the page.
+  lets the viewer send a free URL, a file or script to the page. The one
+  script the server adds is `_CLIP_HOOK`: it records the text a page tries
+  to copy (ClickFix) through the `__hbgClip` binding and never calls the
+  real clipboard, which the shared browser would leak between sessions.
+  Captures are page content: capped in `_on_clip`, shown with
+  `textContent` / `esc`, kept under `browse.clipboard` on the result.
 - `static/assistant.js` + `static/assistant.css` (served by `/static/<name>`)
   hold the Assistant drawer, the Guide checklist and the tour; `index.html`
   only carries the `HBGAI.*` entry-point buttons.

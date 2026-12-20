@@ -992,6 +992,12 @@
     /* Screenshot */
     .ss-tools { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; font-size: .68rem; color: var(--muted) }
     .ss-tools .btn { color: var(--green) }
+    .ss-clips { margin-bottom: .6rem; border: 1px solid var(--border); border-radius: 7px; padding: .4rem .6rem; font-size: .7rem }
+    .ss-clips > summary { cursor: pointer; color: var(--amber); font-weight: 600 }
+    .ss-clips-w { color: var(--muted); margin: .35rem 0 }
+    .ss-clip { margin-top: .4rem }
+    .ss-clip-m { color: var(--muted); font-size: .64rem; margin-bottom: .15rem }
+    .ss-clip pre { margin: 0; padding: .45rem; background: var(--surf2); border-radius: 5px; font-family: var(--mono); font-size: .66rem; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; color: var(--text) }
     .ss-wrap {
       cursor: zoom-in
     }
@@ -2888,6 +2894,8 @@
       { f: 'bgp.he_search_results.Description', d: 'HE.net search result description', e: '"cloud"' },
       { f: 'bgp.he_search_results.Domain', d: 'HE.net search result domain', e: '"example.com"' },
       { f: 'bgp.he_search_results.IP', d: 'HE.net search result IP', e: '"1.2.3.4"' },
+      { f: 'browse.clipboard.text', d: 'Text a page tried to copy during live browsing (ClickFix command)', e: '"powershell"' },
+      { f: 'browse.hosts.host', d: 'Host contacted during live browsing', e: '"cdn."' },
       { f: 'nt.fetch_calls.url', d: 'Live-capture fetch URL', e: '"api."' },
       { f: 'nt.fetch_calls.method', d: 'HTTP method of live fetch', e: '"POST"' },
       { f: 'nt.fetch_calls.source', d: 'Script that triggered the fetch', e: '"app.js"' },
@@ -3775,7 +3783,7 @@
     // is opened. Fresh in-session scans still carry the bytes and render inline.
     function appendScreenshotSection(parent, r) {
       if (r.screenshot) {
-        appendSection(parent, 'Screenshot', ssIcon(), '&#10003; available', renderScreenshot(r.screenshot, r.screenshot_phash, r._id));
+        appendSection(parent, 'Screenshot', ssIcon(), '&#10003; available', renderScreenshot(r.screenshot, r.screenshot_phash, r._id, r.browse, r.screenshot_source));
         return;
       }
       if (!r.has_screenshot || !r._id) return;
@@ -3798,7 +3806,7 @@
           if (!resp.ok) throw new Error(resp.status);
           const d = await resp.json();
           body.innerHTML = d.screenshot
-            ? renderScreenshot(d.screenshot, d.screenshot_phash, r._id)
+            ? renderScreenshot(d.screenshot, d.screenshot_phash, r._id, d.browse || r.browse, d.screenshot_source || r.screenshot_source)
             : '<span class="empty">No screenshot available</span>';
         } catch (e) {
           loaded = false;
@@ -3937,17 +3945,31 @@
       window.open('/browse?result=' + encodeURIComponent(id), '_blank');
     }
 
-    function renderScreenshot(b64, phash, rid) {
+    // Text the pages tried to copy during the last live browsing session
+    // (a ClickFix command, for instance). Page content: always escaped.
+    function renderBrowseClips(browse) {
+      const clips = (browse && browse.clipboard) || [];
+      if (!clips.length) return '';
+      return `<details class="ss-clips" onclick="event.stopPropagation()"><summary>Clipboard captured in live browsing (${clips.length})</summary>`
+        + `<div class="ss-clips-w">What the page tried to copy, typically a command to paste. Read it, never run it.</div>`
+        + clips.map(c => `<div class="ss-clip"><div class="ss-clip-m">${esc(c.host || 'page')}  ${esc(c.how || '')}</div><pre>${esc(c.text || '')}</pre></div>`).join('')
+        + '</details>';
+    }
+
+    function renderScreenshot(b64, phash, rid, browse, source) {
       if (!b64) return '<span class="empty">-</span>';
       const browseHtml = rid
         ? `<div class="ss-tools"><button class="btn btn-sm browse-btn" data-browse="${esc(rid)}" onclick="event.stopPropagation();openBrowse(this.dataset.browse)" title="Open the site in the server's sandboxed browser and click through it">Browse live</button><span>Runs on the server, you only receive pictures.</span></div>`
         : '';
+      const sourceHtml = source && source.from === 'browse'
+        ? `<div style="margin-top:.4rem;font-size:.7rem;color:var(--muted)">Taken in live browsing${source.by ? ' by ' + esc(source.by) : ''}${source.at ? ', ' + esc(new Date(source.at).toLocaleString()) : ''}${source.url ? ' at ' + esc(source.url) : ''}. It replaces the picture of the scan until the next scan.</div>`
+        : '';
       const phashHtml = phash
         ? `<div style="margin-top:.4rem;font-size:.7rem;color:var(--muted)">pHash: ${hashCell(phash, 'screenshot_phash')}</div>`
         : '';
-      return `${browseHtml}<div class="ss-wrap" onclick="openLb(this.querySelector('img').src)">
+      return `${browseHtml}${renderBrowseClips(browse)}<div class="ss-wrap" onclick="openLb(this.querySelector('img').src)">
     <img src="data:image/png;base64,${b64}" alt="screenshot" loading="lazy"/>
-  </div>${phashHtml}`;
+  </div>${sourceHtml}${phashHtml}`;
     }
 
     function renderCerts(certs) {

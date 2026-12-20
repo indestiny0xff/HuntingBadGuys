@@ -7,6 +7,7 @@ events. The visited site only ever runs in the server's headless browser.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -22,7 +23,7 @@ from ..browser import ensure_browser
 from ..config import settings
 from ..models import UserInDB
 from ..security import is_safe_url
-from ..services import browse_svc
+from ..services import browse_svc, screenshot_svc
 from ..state import _store_for
 from .pages import page_response
 
@@ -30,6 +31,7 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 _MAX_EVENTS = 40  # input events accepted in one request
+_KEPT_CLIP_CHARS = 8000  # characters of one clipboard capture kept on the result
 
 
 def _proxy_for(result: dict) -> str | None:
@@ -51,8 +53,9 @@ def _start_url(result: dict) -> str | None:
 
 
 async def _keep_summary(sess: browse_svc.Session, summary: dict[str, Any]) -> None:
-    """Keep what the last session saw on the result: pages visited and hosts
-    contacted. No page content and nothing that was typed."""
+    """Keep what the last session saw on the result: pages visited, hosts
+    contacted and the text the pages tried to copy to the clipboard. No
+    other page content and nothing that was typed."""
     result = _store_for(sess.owner).get(sess.result_id)
     if result is None:
         return
@@ -64,6 +67,10 @@ async def _keep_summary(sess: browse_svc.Session, summary: dict[str, Any]) -> No
         "hosts": summary["hosts"][:60],
         "blocked": summary["blocked"],
     }
+    if summary.get("clipboard"):
+        entry["clipboard"] = [
+            {**c, "text": c["text"][:_KEPT_CLIP_CHARS]} for c in summary["clipboard"]
+        ]
     result["browse"] = entry
     await _db_module.get_db().patch_result(sess.owner, sess.result_id, {"browse": entry})
 
@@ -141,6 +148,51 @@ async def browse_frame(
     """Current picture (base64 JPEG, omitted when unchanged) and page state."""
     sess = _session(session_id, current_user)
     return JSONResponse(await browse_svc.frame(sess, h), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/browse/{session_id}/clipboard")
+async def browse_clipboard(
+    session_id: str,
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """Text the pages of this session tried to copy to the clipboard (a
+    ClickFix lure copies a command for the visitor to paste). Text only:
+    it is page content, to read, never to run."""
+    sess = _session(session_id, current_user)
+    return JSONResponse(browse_svc.clipboard(sess), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/browse/{session_id}/screenshot")
+async def browse_keep_screenshot(
+    session_id: str,
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """Make what the session shows now the screenshot of its result, in
+    place of the one taken by the scan (for a page that only shows its
+    content after a click). The server takes the picture itself."""
+    sess = _session(session_id, current_user)
+    owner, r = iam.authorize_result(current_user, None, sess.result_id, "scan.run")
+    try:
+        png, url = await browse_svc.snapshot(sess)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="The picture could not be taken") from exc
+    stored = _store_for(owner).get(sess.result_id)
+    if stored is None or not png:
+        raise HTTPException(status_code=404, detail="Result not found")
+    stored["screenshot"] = base64.b64encode(png).decode()
+    stored["screenshot_phash"] = screenshot_svc._phash_png(png)
+    stored["has_screenshot"] = True
+    stored["screenshot_source"] = {
+        "from": "browse",
+        "at": datetime.now(timezone.utc).isoformat(),
+        "by": current_user.username,
+        "url": url,
+    }
+    if isinstance(stored.get("errors"), dict):
+        stored["errors"].pop("screenshot", None)
+    await _db_module.get_db().save_result(owner, stored)
+    audit.record(current_user, "browse.screenshot", r.get("case_id"), str(r.get("target", "")), url)
+    return JSONResponse({"ok": True, "phash": stored["screenshot_phash"], "url": url})
 
 
 @router.post("/browse/{session_id}/input")

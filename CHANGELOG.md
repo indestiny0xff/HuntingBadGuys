@@ -7,6 +7,30 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-20
+
+### Added
+
+- Live browsing catches what a page copies to the clipboard. On a fake
+  check that asks the visitor to paste a command (ClickFix), click its box
+  in the picture: the command shows in a Clipboard panel of the viewer with
+  the moment, the page it came from and a Copy button. `writeText`, `write`,
+  `execCommand('copy')` and copy events are covered. The remote browser's
+  real clipboard is never written; a session keeps 20 captures of 20,000
+  characters at most.
+- The captures of the last session are kept on the result
+  (`browse.clipboard`), shown in its Screenshot section and searchable:
+  `browse.clipboard.text contains "powershell"`.
+- Live browsing: Set as screenshot makes what is on screen the screenshot of
+  the result, in place of the one taken by the scan (two clicks; the server
+  takes the picture, and the result says where it comes from).
+- API: `GET /browse/{session}/clipboard`, `POST /browse/{session}/screenshot`.
+
+### Fixed
+
+- Live browsing had no way back to the app once a session had ended: the
+  viewer has an App button, and a Back to the app button on the end screen.
+
 ## [1.5.2] - 2026-12-20
 
 ### Changed

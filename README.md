@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.5.2-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.3-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -78,7 +78,7 @@ with a small query language and organised into cases, reports and alerts.
 | IP scan | ASN and prefix (RDAP, BGPView, Hurricane Electric), GeoIP, optional Tor-routed service and OS probe (nmap with `--reason`) |
 | Extraction | EFI: 65 IOC patterns (credentials, wallets, messaging handles, paste sites, tunnels). EFA: static analysis of APK, IPA, PE, ELF, PDF, Office, scripts; radare2 and Ghidra decompilation; Detect-It-Easy; JADX; .NET deobfuscation (de4dot, .NET Reactor Slayer) and C# decompilation (ILSpy); Go symbol recovery (GoReSym); PyInstaller unpacking and Python decompilation (pyinstxtractor-ng, uncompyle6, pycdc); Java decompilation of JAR, WAR, AAR, DEX and class files (JADX); Office and RTF documents (oletools: macros, links, embedded objects); JavaScript deobfuscation (webcrack, js-beautify) |
 | Files page | Import a sample without scanning anything: drop a file or a password-protected zip (`infected` by default), analyse it with every tool and the reverse agent on one page, reopen earlier imports, and link an import to a scanned domain, a case or a folder. Nothing imported is executed or published |
-| Dynamic | Network-traffic capture in a sandboxed browser where cross-origin requests are recorded and blocked |
+| Dynamic | Network-traffic capture in a sandboxed browser where cross-origin requests are recorded and blocked; live browsing of a site as pictures, with capture of the text a page copies to the clipboard (ClickFix commands) |
 | Workflow | Folders, cases, team-shared CTI reports with markdown and STIX export, relationship graph, dashboard, alert rules with email notifications, public blog |
 | Teams | Teams with per-member roles, eleven permissions and custom roles, team cases, a review step before publishing, one editor at a time, an activity log, read-only API keys |
 | AI assistant | Optional agents that investigate a case, triage a result, reverse a file, read the graph, draft the report and write detections, on Claude, OpenAI or a self-hosted model. Every answer is stored |

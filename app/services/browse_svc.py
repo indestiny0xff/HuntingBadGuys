@@ -8,6 +8,8 @@ Rules enforced here:
 
 - every request the page makes is checked against the SSRF policy;
 - downloads are cancelled, permissions denied, service workers blocked;
+- text the page tries to copy to the clipboard is recorded, never written
+  to a real clipboard, and shown to the analyst as text;
 - a few sessions at most, one per user, each with a hard and an idle limit.
 """
 
@@ -39,6 +41,87 @@ _MAX_HOSTS = 200  # contacted hosts kept in the summary
 _MAX_TABS = 4  # pop-ups a session may hold open
 _MAX_TEXT = 200  # characters accepted by one "text" event
 _STEP_TIMEOUT = 10  # seconds for one browser action
+
+# Runs in every frame before the page's own scripts. It records the text a
+# page tries to put in the clipboard (the "ClickFix" lure: a fake check that
+# copies a command and asks the visitor to paste it into a terminal) and
+# hands it to the server through the `__hbgClip` binding. Nothing is written
+# to the browser's real clipboard by these calls, so one session can never
+# read what another one copied. The page stays untrusted: what arrives is
+# text, capped in `_on_clip`, and it is only ever shown as text.
+_CLIP_BINDING = "__hbgClip"
+_CLIP_HOOK = """
+(() => {
+  const send = window.__hbgClip;
+  try { delete window.__hbgClip; } catch (e) {}
+  if (typeof send !== 'function') return;
+  const emit = (how, text) => {
+    try {
+      if (typeof text === 'string' && text.trim()) { sent++; send({ how: how, text: text.slice(0, 20000) }); }
+    } catch (e) {}
+  };
+  let sent = 0, copying = 0;
+  const selected = () => {
+    try {
+      const el = document.activeElement;
+      if (el && typeof el.value === 'string' && typeof el.selectionStart === 'number' && el.selectionEnd > el.selectionStart) {
+        return el.value.substring(el.selectionStart, el.selectionEnd);
+      }
+      return String(window.getSelection() || '');
+    } catch (e) { return ''; }
+  };
+  try {
+    const proto = Object.getPrototypeOf(navigator.clipboard);
+    proto.writeText = function (text) { emit('writeText', String(text)); return Promise.resolve(); };
+    proto.write = function (items) {
+      try {
+        for (const item of items || []) {
+          for (const type of item.types || []) {
+            if (type.indexOf('text/') === 0) {
+              item.getType(type).then((b) => b.text()).then((t) => emit('write ' + type, t)).catch(() => {});
+            }
+          }
+        }
+      } catch (e) {}
+      return Promise.resolve();
+    };
+  } catch (e) {}
+  try {
+    const setData = DataTransfer.prototype.setData;
+    DataTransfer.prototype.setData = function (type, data) {
+      if (copying && /^text/i.test(String(type))) {
+        emit('copy event ' + String(type).toLowerCase(), String(data));
+        return undefined;
+      }
+      return setData.apply(this, arguments);
+    };
+    for (const name of ['copy', 'cut']) {
+      window.addEventListener(name, (ev) => {
+        if (!ev.isTrusted) return;
+        const before = sent;
+        copying++;
+        setTimeout(() => { copying--; if (sent === before) emit('selection', selected()); }, 0);
+      }, true);
+    }
+    const exec = Document.prototype.execCommand;
+    Document.prototype.execCommand = function (command) {
+      const name = String(command).toLowerCase();
+      if (name !== 'copy' && name !== 'cut') return exec.apply(this, arguments);
+      const before = sent;
+      copying++;
+      try {
+        const ev = new ClipboardEvent(name, { bubbles: true, cancelable: true, clipboardData: new DataTransfer() });
+        (document.activeElement || document.body || document).dispatchEvent(ev);
+      } catch (e) {}
+      copying--;
+      if (sent === before) emit('execCommand ' + name, selected());
+      return true;
+    };
+  } catch (e) {}
+})();
+"""
+_MAX_CLIPS = 20  # captures kept for one session
+_MAX_CLIP_CHARS = 20_000  # characters kept of one capture
 
 _NAMED_KEYS = {
     "Enter",
@@ -83,6 +166,8 @@ class Session:
     hosts: dict[str, int] = field(default_factory=dict)
     pages: list[str] = field(default_factory=list)
     blocked: int = 0
+    clipboard: list[dict[str, Any]] = field(default_factory=list)
+    clip_dropped: int = 0
     closed: bool = False
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     watchdog: asyncio.Task | None = None
@@ -101,6 +186,7 @@ class Session:
             "pages": list(self.pages),
             "hosts": [{"host": h, "requests": n} for h, n in hosts],
             "blocked": self.blocked,
+            "clipboard": [dict(c) for c in self.clipboard],
         }
 
 
@@ -163,6 +249,42 @@ async def _guard_ws(sess: Session, ws: Any) -> None:
             await ws.close()
     except Exception:
         pass
+
+
+def _on_clip(sess: Session, source: Any, payload: Any) -> None:
+    """The page tried to copy text. `payload` comes from the page: keep text
+    only, capped, and a bounded number of captures."""
+    if sess.closed or not isinstance(payload, dict):
+        return
+    text = payload.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return
+    text = text[:_MAX_CLIP_CHARS].replace("\x00", "")
+    how = str(payload.get("how") or "")[:40]
+    if sess.clipboard and sess.clipboard[-1]["text"] == text:
+        return
+    if len(sess.clipboard) >= _MAX_CLIPS:
+        sess.clip_dropped += 1
+        return
+    url = ""
+    try:
+        url = str(source["frame"].url)[:500]
+    except Exception:
+        pass
+    sess.clipboard.append(
+        {
+            "at": int(time.monotonic() - sess.started),
+            "how": how,
+            "host": _host_of(url),
+            "url": url,
+            "text": text,
+        }
+    )
+
+
+def clipboard(sess: Session) -> dict[str, Any]:
+    """What the pages of this session tried to copy, oldest first."""
+    return {"items": [dict(c) for c in sess.clipboard], "dropped": sess.clip_dropped}
 
 
 def _note_page(sess: Session, url: str) -> None:
@@ -270,6 +392,10 @@ async def start(
             await ctx.add_init_script(
                 "Object.defineProperty(navigator,'webdriver',{get:()=>undefined})"
             )
+            await ctx.expose_binding(
+                _CLIP_BINDING, lambda source, payload=None: _on_clip(sess, source, payload)
+            )
+            await ctx.add_init_script(_CLIP_HOOK)
             await ctx.route("**/*", lambda route: _guard(sess, route))
             await ctx.route_web_socket("**/*", lambda ws: _guard_ws(sess, ws))
             _wire_page(sess, page)
@@ -354,6 +480,7 @@ async def frame(sess: Session, known: str = "") -> dict[str, Any]:
         "remaining": sess.remaining(),
         "blocked": sess.blocked,
         "hosts": len(sess.hosts),
+        "clips": len(sess.clipboard),
         "changed": False,
     }
     try:
@@ -374,6 +501,16 @@ async def frame(sess: Session, known: str = "") -> dict[str, Any]:
         out["changed"] = True
         out["frame"] = base64.b64encode(data).decode()
     return out
+
+
+async def snapshot(sess: Session) -> tuple[bytes, str]:
+    """A PNG of what the session shows now, and its address. Taken by the
+    server: a picture is never accepted from the viewer."""
+    sess.last_seen = time.monotonic()
+    async with sess.lock:
+        page = sess.page
+        data = await asyncio.wait_for(page.screenshot(type="png"), _STEP_TIMEOUT)
+        return data, str(page.url)[:500]
 
 
 def _coord(value: Any, limit: int) -> float:

@@ -73,7 +73,7 @@ test('pages without their own navigation get a way back', () => {
   for (const path of ['/docs', '/redoc', '/api/results/1/report', '/blogger']) {
     assert.equal(policy.needsBackButton(server, server + path), true, path);
   }
-  for (const path of ['/', '/app', '/app/', '/files', '/files?import=abc', '/public', '/public?view=files', '/internal', '/internal?view=files', '/internal/files/view', '/admin', '/login', '/blog', '/blog/post']) {
+  for (const path of ['/', '/app', '/app/', '/files', '/files?import=abc', '/public', '/public?view=files', '/internal', '/internal?view=files', '/internal/files/view', '/browse?result=abc', '/admin', '/login', '/blog', '/blog/post']) {
     assert.equal(policy.needsBackButton(server, server + path), false, path);
   }
   assert.equal(policy.needsBackButton(server, 'https://example.com/docs'), false);

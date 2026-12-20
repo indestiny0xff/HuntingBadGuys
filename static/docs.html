@@ -248,10 +248,12 @@
   <li>On a result card press <span class="ui">Browse</span>, or open the Screenshot section and press <span class="ui">Browse live</span>. A viewer opens in a new window.</li>
   <li>The site is opened by the server's sandboxed browser. You see pictures of it: click in the picture, scroll with the wheel, and type after clicking a field.</li>
   <li>Use <span class="ui">Back</span>, <span class="ui">Forward</span>, <span class="ui">Reload</span> and <span class="ui">Start page</span> to move around. The address bar shows where the remote browser is; the host turns amber when you have left the scanned site.</li>
-  <li><span class="ui">Save picture</span> downloads what is on screen. <span class="ui">End session</span> closes the remote browser.</li>
+  <li><span class="ui">Save picture</span> downloads what is on screen. <span class="ui">Set as screenshot</span> (two clicks) makes it the screenshot of the result, in place of the one taken by the scan: useful when the page only shows its real content after a click. The next scan takes a new one. <span class="ui">End session</span> closes the remote browser, and <span class="ui">App</span> (or <span class="ui">Back to the app</span> once the session has ended) returns to the app.</li>
+  <li><span class="ui">Clipboard</span> lists the text the page tried to copy. On a fake check that tells the visitor to paste a command (ClickFix), click its box in the picture as a victim would: the command appears in the panel on the right, with the moment, the page it came from and a <span class="ui">Copy</span> button.</li>
 </ol>
+<p class="warn"><b>A captured command is to read, never to run.</b> Copy it into a text editor or a report, never into a terminal or the Run box. The remote browser's own clipboard is never written, so one session cannot read what another one copied.</p>
 <p class="warn"><b>The site sees the visit.</b> It comes from the server's address (or from Tor when the scan used Tor), and everything you type is sent to the site. Never enter a real password or personal data.</p>
-<p class="tip">A session lasts five minutes at most and ends when the viewer is closed. Downloads are blocked and the page cannot reach private addresses. The result keeps the pages visited and the hosts contacted during the last session, never what you typed. The limits are set by the <code>HUNTER_BROWSE_*</code> settings.</p>
+<p class="tip">A session lasts five minutes at most and ends when the viewer is closed. Downloads are blocked and the page cannot reach private addresses. The result keeps the pages visited, the hosts contacted and the clipboard captures of the last session (shown in its Screenshot section, and searchable with <code>browse.clipboard.text contains "powershell"</code>), never what you typed. The limits are set by the <code>HUNTER_BROWSE_*</code> settings.</p>
 </section>
 
 <section data-group="File analysis">
