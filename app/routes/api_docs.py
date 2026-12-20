@@ -25,6 +25,17 @@ _DESCRIPTION = """Authenticate with an API key created in the app (user menu, AP
 Every endpoint below is also reachable without the `/api/v1` prefix by the web app
 with a session cookie.
 
+Files: `POST /api/v1/files/upload` (multipart form: `file`, and optionally
+`password`, `domain`, `case_id`, `public`) imports a sample and returns its
+result; nothing is executed. The tools of the file view are
+`POST /api/v1/results/{id}/efa/<tool>?path=<file path>` with `go`, `java`,
+`dotnet`, `python`, `office`, `js` and `extract` (unpack an installer or an
+archive). `POST /api/v1/files/{import_id}/share` lists an import on Public
+files or takes it off. The public feeds need no key:
+`/api/v1/public/results`, `/api/v1/public/files/list` and their `query`
+endpoints, which take the query language (file fields without the `efa.`
+prefix on the files feed).
+
 The assistant is scriptable too: `POST /api/v1/llm/runs` starts an agent on a
 case, a result or a file and `GET /api/v1/llm/runs/{id}` returns the stored answer."""
 

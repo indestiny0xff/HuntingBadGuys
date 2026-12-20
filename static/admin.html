@@ -301,8 +301,9 @@
     <div class="nav-right">
       <span class="hdr-user" id="hdr-user">-</span>
       <a href="/app" class="nav-link">App</a>
-      <a href="/" class="nav-link">Public</a>
-      <a href="/intel" class="nav-link" id="nav-intel" style="display:none">Intel</a>
+      <a href="/intel" class="nav-link" id="nav-intel" style="display:none">Team scan</a>
+      <a href="/" class="nav-link">Public scan</a>
+      <a href="/public/files" class="nav-link">Public files</a>
       <a href="/blog" class="nav-link">Blog</a>
       <div class="theme-menu"><button type="button" class="nav-link theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:var(--text)"></span>Black</button></div></div>
       <button type="button" class="nav-link mode-btn" onclick="hbgToggleMode()" title="Light / dark mode" aria-label="Toggle light or dark mode"><span class="mode-icon">&#9728;</span></button>
@@ -906,7 +907,7 @@
     }
     function renderIamTeams() {
       const box = document.getElementById('iam-teams');
-      if (!_iam.teams.length) { box.innerHTML = '<p class="llm-p">No team yet. Until the first team exists, the instance behaves as one team: every non-private scan is in everyone\'s Intel feed.</p>'; return; }
+      if (!_iam.teams.length) { box.innerHTML = '<p class="llm-p">No team yet. Until the first team exists, the instance behaves as one team: every non-private scan is in everyone\'s Team scan feed.</p>'; return; }
       box.innerHTML = _iam.teams.map(t => {
         const inTeam = new Set(t.members.map(m => m.user_id));
         const others = _iam.users.filter(u => !inTeam.has(u.id));

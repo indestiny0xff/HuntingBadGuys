@@ -18,7 +18,7 @@ import httpx
 
 from ..config import settings
 from ..security import ssrf_request_hook
-from . import dotnet_svc, go_svc, jsdeobf_svc, office_svc, pyinst_svc
+from . import dotnet_svc, go_svc, jsdeobf_svc, office_svc, pyinst_svc, unpack_svc
 
 log = logging.getLogger(__name__)
 
@@ -892,10 +892,17 @@ async def analyse_bytes(
     if file_type in ("pe", "elf", "binary") and go_svc.is_go(data):
         result["is_go"] = True
         result.setdefault("_raw", data)  # GoReSym needs the whole program
-    office = "" if file_type in ("apk", "ipa", "jar") else office_svc.kind(data, ext)
+    package = "" if file_type in ("apk", "ipa", "jar") else unpack_svc.kind(data, path)
+    if package:
+        result["is_installer"] = package
+        result.setdefault("_raw", data)  # the unpacking tools need the whole file
+    office = "" if package or file_type in ("apk", "ipa", "jar") else office_svc.kind(data, ext)
     if office:
         result["is_office"] = office
         result.setdefault("_raw", data)  # the document tools need the whole file
+    elif file_type == "zip" and not package:
+        result["is_installer"] = "zip"  # a plain zip: its members can be unpacked too
+        result.setdefault("_raw", data)
     elif file_type == "text":
         head = data[:400_000].decode("utf-8", "replace")
         script = jsdeobf_svc.kind(head, ext, str(result.get("language") or ""))

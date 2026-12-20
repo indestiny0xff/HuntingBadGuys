@@ -81,6 +81,15 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends tor torsocks nmap curl unzip ca-certificates upx-ucl && \
     rm -rf /var/lib/apt/lists/*
 
+# ── Unpacking installers and archives (never run, only read) ─────────────────
+# 7-Zip: NSIS, CAB, self-extracting programs, 7z, zip, tar. innoextract: Inno
+# Setup. msitools (msiextract): MSI packages. These are the open engines
+# Universal Extractor 2 uses for the same formats.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends 7zip innoextract msitools && \
+    rm -rf /var/lib/apt/lists/* && \
+    7z i >/dev/null && innoextract --version >/dev/null && msiextract --version >/dev/null
+
 # ── radare2 + r2ghidra (disassembly / decompilation) ─────────────────────────
 # Ubuntu 24.04 ships an old radare2 without r_core.pc, so the official .deb is
 # used and the Ghidra decompiler plugin is compiled against it.

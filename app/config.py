@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     admin_password: str = ""
     # Where "request access" emails are sent. Empty disables the request form.
     access_request_email: str = ""
-    # Usernames hidden from the Intel team feed (for example a bulk ingest account).
+    # Usernames hidden from the Team scan feed (for example a bulk ingest account).
     feed_exclude_usernames: str = ""
 
     # ── Single sign-on (OpenID Connect) ────────────────────────────────────────
@@ -110,6 +110,14 @@ class Settings(BaseSettings):
     go_enabled: bool = True
     # Seconds GoReSym may spend on one file.
     go_timeout: int = 120
+    # Installers and archives (NSIS, Inno Setup, MSI, CAB, self-extracting
+    # programs, 7z, tar): unpacked with 7-Zip, innoextract and msiextract.
+    unpack_enabled: bool = True
+    # Seconds the unpacking tool may spend on one file.
+    unpack_timeout: int = 120
+    # Most a package may unpack to, in MB, before the tool is stopped.
+    unpack_max_mb: int = 512
+    unpack_tmp_dir: str = "/app/tmp"
     # Seconds the Python tools may spend on one file, all steps together.
     pyinst_timeout: int = 240
     # Seconds the .NET tools may spend on one file, all steps together.

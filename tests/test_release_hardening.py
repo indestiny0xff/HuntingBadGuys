@@ -713,6 +713,19 @@ async def test_api_docs_for_signed_in_users_only(client):
     paths = r.json()["paths"]
     assert all(p.startswith("/api/v1/") for p in paths)
     assert "/api/v1/analyse/domain" in paths and "/api/v1/auth/api-keys" in paths
+    # Files, sharing, unpacking and the public files feed are part of the API.
+    for path in (
+        "/api/v1/files/upload",
+        "/api/v1/files/list",
+        "/api/v1/files/{import_id}/share",
+        "/api/v1/results/{result_id}/efa/extract",
+        "/api/v1/results/{result_id}/efa/go",
+        "/api/v1/public/files/list",
+        "/api/v1/public/files/query",
+        "/api/v1/public/files/entry",
+    ):
+        assert path in paths, path
+    assert "/api/v1/files" not in paths and "/api/v1/public/files" not in paths  # pages
     assert "ApiKeyBearer" in r.json()["components"]["securitySchemes"]
     r = await client.get("/api/docs")
     assert r.status_code == 200 and "swagger-ui" in r.text

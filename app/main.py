@@ -189,6 +189,7 @@ for _r in (
     store.router,
     alerts.router,
     extraction.router,
+    files.router,
     graph.router,
     export.router,
     llm.router,

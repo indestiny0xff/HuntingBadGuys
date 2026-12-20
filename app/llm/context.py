@@ -123,6 +123,26 @@ def _office_summary(office: dict | None) -> dict | None:
     }
 
 
+def _installer_summary(installer: dict | None) -> dict | None:
+    """What unpacking an installer or an archive found."""
+    if not installer or installer.get("status") != "ok":
+        return None
+    files = installer.get("files") or []
+    return {
+        "kind": installer.get("label") or installer.get("kind"),
+        "unpacked_with": installer.get("tool"),
+        "total_files": installer.get("total_files"),
+        "analysed_files": compact([f["entry_path"] for f in files if f.get("entry_path")], 40, 300),
+        "other_files": compact(
+            [f"{f.get('name')} ({f.get('size')} bytes)" for f in files if not f.get("entry_path")],
+            80,
+            200,
+        ),
+        "note": "each analysed file is a file of the result: read it with get_file_analysis "
+        "and its path",
+    }
+
+
 def _js_summary(js: dict | None) -> dict | None:
     if not js or js.get("status") != "ok":
         return None
@@ -281,6 +301,11 @@ def file_brief(entry: dict) -> dict:
         )
     elif entry.get("packed"):
         out["packed"] = entry["packed"].get("note")
+    if entry.get("is_installer") or entry.get("installer"):
+        out["installer"] = _installer_summary(entry.get("installer") or {}) or {
+            "note": f"{entry.get('is_installer')} package, not unpacked yet "
+            "(run_file_tool 'extract', or the Unpack view of the file, does it)"
+        }
     if entry.get("file_type") == "jar" and not (entry.get("jadx") or {}).get("classes"):
         out["java"] = {
             "note": "Java archive or class file, not decompiled yet "

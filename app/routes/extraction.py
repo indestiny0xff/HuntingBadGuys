@@ -491,7 +491,7 @@ async def run_efa_die(
 
 # ── File tools: one place that runs them, for the buttons and for the agent ──
 
-FILE_TOOLS = ("go", "java", "dotnet", "python", "office", "javascript")
+FILE_TOOLS = ("go", "java", "dotnet", "python", "office", "javascript", "extract")
 
 
 async def _binary_bytes(result_id: str, path: str, entry: dict) -> bytes:
@@ -508,6 +508,35 @@ async def _binary_bytes(result_id: str, path: str, entry: dict) -> bytes:
     if not data:
         raise HTTPException(status_code=400, detail="No binary data available for this file")
     return data
+
+
+async def _add_children(
+    r: dict, result_id: str, path: str, entry: dict, items: list[tuple[str, bytes]]
+) -> list[dict]:
+    """Analyse files found inside another one (objects of a document, members
+    of an installer) and add them to the result as entries of their own."""
+    import hashlib
+
+    added: list[dict] = []
+    for child, content in items:
+        analysis = await efa_svc.analyse_bytes(content, child)
+        analysis.setdefault("_raw", content)
+        full = {
+            "path": child,
+            "url": "",
+            "embedded_in": path,
+            "size": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+            **analysis,
+        }
+        for key in ("uploaded", "import_id", "imported_at", "import_name", "shared"):
+            if entry.get(key) is not None:
+                full[key] = entry[key]
+        added.append(await blobs.put(result_id, full))
+    if added:
+        fresh = {e["path"] for e in added}
+        r["efa"] = [x for x in r.get("efa") or [] if x.get("path") not in fresh] + added
+    return added
 
 
 async def run_file_tool(
@@ -576,7 +605,6 @@ async def run_file_tool(
         return result
 
     if tool == "office":
-        import hashlib
         import os.path as _osp
 
         from ..services import office_svc
@@ -588,30 +616,36 @@ async def run_file_tool(
         if result.get("status") != "ok":
             return result
         objects = result.get("objects") or []
-        added: list[dict] = []
+        items = []
         for index, content in payloads[:12]:
             obj = objects[index]
             label = re.sub(r"[^A-Za-z0-9._ ()-]", "_", str(obj.get("name") or "")).strip(". ")[:80]
             child = f"{path}!{index + 1}-{label or 'object.bin'}"
-            analysis = await efa_svc.analyse_bytes(content, child)
-            analysis.setdefault("_raw", content)
-            full = {
-                "path": child,
-                "url": "",
-                "embedded_in": path,
-                "size": len(content),
-                "sha256": hashlib.sha256(content).hexdigest(),
-                **analysis,
-            }
-            for key in ("uploaded", "import_id", "imported_at", "import_name"):
-                if entry.get(key) is not None:
-                    full[key] = entry[key]
             obj["entry_path"] = child
-            added.append(await blobs.put(result_id, full))
-        if added:
-            fresh = {e["path"] for e in added}
-            r["efa"] = [x for x in r.get("efa") or [] if x.get("path") not in fresh] + added
+            items.append((child, content))
+        added = await _add_children(r, result_id, path, entry, items)
         entry["office"] = result
+        await _store_entry(owner, r, result_id, entry)
+        return {**result, "efa": r.get("efa") if added else None}
+
+    if tool == "extract":
+        from ..services import unpack_svc
+
+        data = await _entry_bytes(result_id, path, entry)
+        result = await unpack_svc.extract(
+            data, path, password, str(entry.get("is_installer") or "")
+        )
+        payloads = result.pop("_payloads", [])
+        if result.get("status") != "ok":
+            return result
+        items = []
+        for index, content in payloads:
+            item = result["files"][index]
+            item["entry_path"] = f"{path}!{item['name']}"
+            items.append((item["entry_path"], content))
+        added = await _add_children(r, result_id, path, entry, items)
+        entry["installer"] = result
+        entry["is_installer"] = result["kind"]
         await _store_entry(owner, r, result_id, entry)
         return {**result, "efa": r.get("efa") if added else None}
 
@@ -687,6 +721,23 @@ async def run_efa_office(
     owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
     return JSONResponse(
         await run_file_tool("office", owner, r, result_id, path, req.password if req else "")
+    )
+
+
+@router.post("/results/{result_id}/efa/extract")
+async def run_efa_extract(
+    result_id: str,
+    path: str = QParam(...),
+    req: _OfficeRequest | None = None,
+    current_user: UserInDB = Depends(get_current_user),
+) -> JSONResponse:
+    """Unpack an installer or an archive (NSIS, Inno Setup, MSI, CAB,
+    self-extracting, 7z, zip, tar) with 7-Zip, innoextract or msiextract. The
+    file is read, never run. The files worth analysing become files of the
+    result; all of them are listed with their size and hash."""
+    owner, r = iam.authorize_result(current_user, None, result_id, "scan.run")
+    return JSONResponse(
+        await run_file_tool("extract", owner, r, result_id, path, req.password if req else "")
     )
 
 

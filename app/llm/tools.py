@@ -26,6 +26,7 @@ _TOOL_KEYS = {
     "python": ("python", "python_modules"),
     "office": ("office",),
     "javascript": ("javascript",),
+    "extract": ("installer",),
 }
 
 _SECTIONS: dict[str, tuple[str, ...]] = {
@@ -240,7 +241,9 @@ _SPECS: dict[str, dict[str, Any]] = {
         "deobfuscated yet'): 'go' (GoReSym symbols of a Go program), 'java' (JADX on a JAR, DEX "
         "or class file), 'dotnet' (deobfuscation and C# decompilation), 'python' (PyInstaller "
         "unpacking and bytecode decompilation), 'office' (macros, links and embedded objects of "
-        "a document), 'javascript' (deobfuscation of a script). The tool reads the file and "
+        "a document), 'javascript' (deobfuscation of a script), 'extract' (unpack an installer or an archive: "
+        "NSIS, Inno Setup, MSI, CAB, self-extracting, 7z, zip, tar; the files inside become files "
+        "of the result you can then read with get_file_analysis). The tool reads the file and "
         "never runs it; its result is kept with the file and returned as a summary. It can take "
         "a minute, and a run may start only a few: use it when you need what it gives.",
         "parameters": _schema(
@@ -660,7 +663,7 @@ class Toolbox:
         result = self._result(args)
         entry = await self._entry(args)
         stored = {"go": "go", "java": "jadx", "dotnet": "dotnet", "python": "python"}
-        stored.update({"office": "office", "javascript": "jsdeobf"})
+        stored.update({"office": "office", "javascript": "jsdeobf", "extract": "installer"})
         if (entry.get(stored[tool]) or {}).get("status") == "ok":
             raise ToolFailure("This tool already ran on the file: its result is in the evidence.")
         if self._tool_runs >= _MAX_TOOL_RUNS:

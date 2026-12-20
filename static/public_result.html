@@ -50,7 +50,7 @@
     .hdr-right{margin-left:auto;display:flex;align-items:center;gap:.5rem}
     .hdr-target{font-family:var(--mono);font-size:.78rem;color:var(--dim);overflow:hidden;
                 text-overflow:ellipsis;white-space:nowrap;max-width:360px}
-    .container{max-width:900px;margin:0 auto;padding:1.5rem 1.25rem}
+    .container{max-width:min(1600px,96vw);margin:0 auto;padding:1.5rem 1.25rem}
     .result-hdr{background:var(--surf-s);border:1px solid var(--border);border-left:3px solid rgba(var(--accent-rgb),.5);
                 border-radius:var(--r);padding:1rem 1.25rem;margin-bottom:.75rem}
     .result-hdr[data-kind="ip"]{border-left-color:rgba(6,182,212,.45)}
@@ -131,7 +131,7 @@
     #lb img{max-width:92vw;max-height:92vh;border-radius:8px;box-shadow:0 8px 48px rgba(0,0,0,.8)}
     .loading{text-align:center;padding:3rem;color:var(--muted);font-size:.85rem}
     footer{margin-top:2rem;padding:.8rem 1.5rem;border-top:1px solid var(--border)}
-    .footer-inner{max-width:900px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem}
+    .footer-inner{max-width:min(1600px,96vw);margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem}
     .footer-copy{font-size:.65rem;color:var(--muted)}
     .footer-links{display:flex;gap:1rem}
     .footer-links a{font-size:.65rem;color:var(--muted);text-decoration:none}
@@ -152,14 +152,11 @@
 <body>
 <header>
   <a href="/" class="logo">{{BRAND_A}}<em>{{BRAND_B}}</em></a>
-  <a href="/public" class="btn">&#8592; Public Intel</a>
+  <a href="/public" class="btn">&#8592; Public scan</a>
   <div class="hdr-right">
     <span class="hdr-target" id="hdr-target"></span>
   </div>
 </header>
-<div style="background:rgba(245,158,11,.07);border-bottom:1px solid rgba(245,158,11,.18);padding:.3rem 1.5rem;font-size:.68rem;color:#fcd34d;display:flex;align-items:center;gap:.5rem">
-  Analysis of a suspicious domain. Does not endorse or host the analysed target.
-</div>
 <main>
   <div class="container">
     <div id="content"><div class="loading">Loading&hellip;</div></div>
@@ -169,7 +166,7 @@
 <footer>
   <div class="footer-inner">
     <div class="footer-copy">&copy; {{YEAR}} <strong>{{APP_NAME}}</strong></div>
-    <div class="footer-links"><a href="/public">Public Intel</a><a href="/features">Features</a></div>
+    <div class="footer-links"><a href="/public">Public scan</a><a href="/public/files">Public files</a><a href="/features">Features</a></div>
   </div>
 </footer>
 <script>
@@ -483,12 +480,12 @@ async function load(){
   if(!id||id==='public_result.html'){
     document.getElementById('content').innerHTML='<div class="loading">Invalid URL</div>';return;
   }
-  // The Intel-team viewer (/feed/r/<id>) loads the authed detail endpoint so it
+  // The Team scan viewer (/feed/r/<id>) loads the authed detail endpoint so it
   // can show private-but-owned results; the public viewer (/public/r/) does not.
   const isFeed=location.pathname.startsWith('/feed/r/');
   if(isFeed){
     const back=document.querySelector('header .btn');
-    if(back){back.setAttribute('href','/intel');back.innerHTML='&#8592; Intel';}
+    if(back){back.setAttribute('href','/intel');back.innerHTML='&#8592; Team scan';}
   }
   const endpoint=isFeed?'/feed/results/':'/public/results/';
   CURRENT_ID=id;

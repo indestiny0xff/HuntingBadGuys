@@ -514,20 +514,20 @@ def visible_cases(user: UserInDB, request: Request | None = None) -> list[tuple[
     return out
 
 
-# ── Intel feed ────────────────────────────────────────────────────────────────
+# ── Team scan feed ────────────────────────────────────────────────────────────────
 
 
 def feed_scope(user: UserInDB) -> tuple[bool, bool, set[str]]:
-    """How the Intel feed is filtered for `user`: (sees everything, legacy
+    """How the Team scan feed is filtered for `user`: (sees everything, legacy
     instance-wide mode, ids of the team cases it may view).
 
-    The Intel page is the team feed: a member sees its own scans and every scan
+    The Team scan page is the team feed: a member sees its own scans and every scan
     filed in a case of one of its teams, private ones included. Administrators
     see everything. Non-private scans of other teams are not here, they are on
     the public feed.
 
     Until the first team is created the instance behaves as one team, as it
-    always did: every non-private scan is in everyone's Intel feed."""
+    always did: every non-private scan is in everyone's Team scan feed."""
     if _is_admin(user):
         return True, False, set()
     if not _teams:

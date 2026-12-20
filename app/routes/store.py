@@ -124,7 +124,9 @@ async def patch_item(
     owner, entry = iam.authorize_result(current_user, request, item_id, "case.write")
     updates = body.model_dump(exclude_unset=True)
     if entry.get("kind") == "file" and updates.get("is_private") is False:
-        raise HTTPException(status_code=400, detail="An imported file cannot be made public")
+        raise HTTPException(
+            status_code=400, detail="Share an imported file from the Files page instead"
+        )
     if updates.get("case_id"):
         # Filing a result into a case needs write access to that case too.
         iam.authorize_scope(current_user, request, updates["case_id"], "case.write")

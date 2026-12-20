@@ -228,7 +228,8 @@
     body.files-mode aside { width: 330px }
     body.files-mode .query-bar, body.files-mode #store-count-hdr { display: none !important }
     body.files-mode .card-head .card-actions { display: none }
-    body.files-mode #btn-files { border-color: var(--accent); color: var(--text) }
+    body.files-mode #btn-files { display: none }
+    body.files-mode #btn-app { display: inline-flex !important }
     #files-panel select { width: 100%; padding: .4rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: .74rem; font-family: inherit }
     .fi-drop { border: 1.5px dashed var(--border2, var(--border)); border-radius: 9px; padding: 1rem .7rem; text-align: center; cursor: pointer; background: var(--bg); transition: border-color .15s, background .15s }
     .fi-drop:hover, .fi-drop.over, .fi-drop:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); outline: none }
@@ -254,6 +255,12 @@
     .fi-tag.dom { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 40%, var(--border)) }
     .fi-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: .62rem; padding: .1rem .25rem; border-radius: 4px; flex-shrink: 0 }
     .fi-del:hover, .fi-del.sure { color: var(--red) }
+    .fi-share { display: flex; align-items: center; gap: .4rem; font-size: .68rem; color: var(--dim); margin-top: .6rem; cursor: pointer }
+    .fi-share input { accent-color: var(--accent); margin: 0 }
+    .fi-vis { background: none; border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-size: .56rem; padding: .05rem .32rem; border-radius: 999px; flex-shrink: 0; font-weight: 600; letter-spacing: .02em }
+    .fi-vis:hover { border-color: var(--accent); color: var(--text) }
+    .fi-vis.pub { border-color: var(--green); color: var(--green) }
+    .fi-vis.sure { border-color: var(--amber); color: var(--amber) }
     .fi-banner { border: 1px solid var(--border); border-radius: 9px; background: var(--surf); padding: .6rem .8rem; margin-bottom: .7rem; font-size: .74rem; color: var(--dim); display: flex; gap: .6rem; align-items: center; flex-wrap: wrap }
     .fi-banner b { color: var(--text); font-family: var(--mono) }
 
@@ -1962,6 +1969,7 @@
   </style>
   <link rel="stylesheet" href="/static/assistant.css"/>
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <script src="/static/filefields.js"></script>
 </head>
 
 <body>
@@ -2069,12 +2077,14 @@
     </div>
     <div class="hdr-right">
       <span id="store-count-hdr" class="hdr-count"></span>
+      <!-- Where you work first, then what the team and everyone can see. -->
       <nav class="hdr-nav" aria-label="Site">
-        <a href="/" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Public feed">Public</a>
-        <a href="/intel" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Team feed with EFA/EFI">Intel</a>
+        <a href="/app" class="btn btn-sm" id="btn-app" style="text-decoration:none;display:none" title="Back to scanning">App</a>
+        <a href="/files" class="btn btn-sm" id="btn-files" style="text-decoration:none" title="Import a file and analyse it statically: decompilers, unpackers and the reverse agent">Files</a>
+        <a href="/intel" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Team feed with EFA/EFI">Team scan</a>
+        <a href="/" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Public feed of scans">Public scan</a>
+        <a href="/public/files" target="_blank" class="btn btn-sm" style="text-decoration:none" title="Public feed of analysed files">Public files</a>
         <a href="/blog" target="_blank" class="btn btn-sm" style="text-decoration:none">Blog</a>
-        <a href="/admin" target="_blank" class="btn btn-sm" id="nav-admin" style="text-decoration:none;display:none" title="Admin console">Admin</a>
-        <div class="theme-menu"><button type="button" class="btn btn-sm theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:#e2e8f0"></span>Black</button></div></div>
       </nav>
       <div class="hdr-tools">
         <button id="btn-assistant" class="btn btn-sm tool-ai" onclick="HBGAI.open()" style="display:none" title="AI agents: investigate a case, triage a result, reverse a file, draft the report"><span class="ai-dot" id="ai-dot"></span>Assistant</button>
@@ -2083,16 +2093,18 @@
         <button id="btn-graph" class="btn btn-sm tool-cyan" onclick="openGraph()" style="display:none">Graph</button>
         <button id="btn-report" class="btn btn-sm tool-green" onclick="openReport()" style="display:none">Publication</button>
       </div>
+      <!-- Help, then the account and its settings. -->
+      <button id="btn-guide" class="btn btn-sm" onclick="HBGAI.guide()" title="Setup checklist and guided tour">Guide</button>
+      <a id="btn-docs" class="btn btn-sm" href="/docs" target="_blank" rel="noopener" style="text-decoration:none" title="Documentation: how to do each task, step by step">Docs</a>
       <div class="user-chip" id="user-chip" style="display:none">
         <span class="uc-av"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
         <strong id="user-chip-name"></strong>
         <button class="btn btn-sm" id="btn-teams" onclick="HBGIAM.openTeams()" title="Your teams, their members and your role in each" style="display:none">Teams</button>
-        <a href="/files" class="btn btn-sm" id="btn-files" style="text-decoration:none" title="Import a file and analyse it statically: decompilers, unpackers and the reverse agent"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:12px;height:12px;margin-right:.25rem;vertical-align:-1px"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v6"/><path d="m9 15 3-3 3 3"/></svg>Files</a>
         <button class="btn btn-sm" onclick="toggleApiPanel()" title="Manage your API keys">API</button>
+        <a href="/admin" target="_blank" class="btn btn-sm" id="nav-admin" style="text-decoration:none;display:none" title="Admin console">Admin</a>
         <button class="btn btn-sm" onclick="doLogout()">Logout</button>
       </div>
-      <button id="btn-guide" class="btn btn-sm" onclick="HBGAI.guide()" title="Setup checklist and guided tour">Guide</button>
-      <a id="btn-docs" class="btn btn-sm" href="/docs" target="_blank" rel="noopener" style="text-decoration:none" title="Documentation: how to do each task, step by step">Docs</a>
+      <div class="theme-menu"><button type="button" class="btn btn-sm theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:#e2e8f0"></span>Black</button></div></div>
       <button id="theme-btn" class="btn btn-sm btn-icon" onclick="toggleTheme()" title="Toggle light/dark mode">&#9728;</button>
       <button class="btn btn-sm btn-danger" onclick="clearAll()">Clear all</button>
     </div>
@@ -2125,10 +2137,11 @@
             <select id="fi-case"><option value="">No case</option></select>
             <input type="text" id="fi-new-case" placeholder="Name of the new case" maxlength="120" style="margin-top:.35rem" hidden/>
           </details>
+          <label class="fi-share" for="fi-public" title="Anyone, signed in or not, can then see this file and its analysis on the Public files page. The file itself cannot be downloaded there."><input type="checkbox" id="fi-public"/> Share on Public files</label>
           <button class="btn btn-accent" id="fi-go" type="submit" disabled style="width:100%;justify-content:center;margin-top:.7rem">Import and analyse</button>
           <div class="fi-status" id="fi-status" role="status"></div>
         </form>
-        <div class="fi-hint" style="margin-top:.5rem">Nothing is executed. Imports are private and never reach the public feed. Zip archives are opened (25 files at most); 7z and RAR are not supported.</div>
+        <div class="fi-hint" style="margin-top:.5rem">Nothing is executed. An import is private unless you share it; you can change that later with the Private / Public switch of an import. Zip archives are opened (25 files at most). Installers and other archives (NSIS, Inno Setup, MSI, CAB, 7z) are imported as they are: open them with the Unpack section of the file. RAR is not supported.</div>
         <div class="panel-title" style="margin-top:1rem"><span>Imported files</span><span id="fi-count" style="margin-left:auto;font-weight:500;letter-spacing:0;text-transform:none"></span></div>
         <input type="text" id="fi-filter" placeholder="Filter by name, hash or domain" autocomplete="off" style="margin-bottom:.4rem"/>
         <div id="fi-list"></div>
@@ -2880,10 +2893,12 @@
       { op: '==', e: '"value"' }, { op: '!=', e: '"value"' },
       { op: 'contains', e: '"partial"' }, { op: 'startswith', e: '"pre"' },
       { op: 'endswith', e: '"suf"' }, { op: '~=', e: '"regex"' },
+      { op: '>', e: '100' }, { op: '>=', e: '100' }, { op: '<', e: '100' }, { op: '<=', e: '100' },
       { op: 'exists', e: null }, { op: 'not exists', e: null },
       { op: 'in', e: '["a","b"]' },
     ];
 
+    if (window.HBG_FILES) { AC_FIELDS.push(...HBG_FILES.scanFields); HELP_DATA.push(...HBG_FILES.scanHelp); }
     function toggleHelp() {
       const m = document.getElementById('app-help-modal');
       if (!m) return;
@@ -2895,7 +2910,7 @@
     function buildHelp() {
       const body = document.getElementById('app-help-body');
       if (!body) return;
-      const ops = ['==', '!=', 'contains', 'startswith', 'endswith', '~= (regex)', 'in', 'exists', 'not exists', 'AND', 'OR', 'NOT'];
+      const ops = ['==', '!=', '>', '>=', '<', '<=', 'contains', 'startswith', 'endswith', '~= (regex)', 'in', 'exists', 'not exists', 'AND', 'OR', 'NOT'];
       body.innerHTML = `
         <div class="help-intro">
           <p>Fields use dot-notation (<code>dns.A</code>, <code>bgp.asn.asn</code>). Lists match when any item matches. Click an example to load it into the query bar.</p>
@@ -3427,6 +3442,7 @@
       document.getElementById('results').innerHTML = `<div class="empty-state"><div class="es-title" style="font-weight:700;margin-bottom:.3rem">Files</div><div style="color:var(--dim);font-size:.8rem;max-width:520px;margin:0 auto">${text}</div></div>`;
     }
 
+    let _fiPaintLock = null;
     async function filesLoad() {
       try { const r = await fetch('/files/list'); _fiItems = r.ok ? await r.json() : []; } catch (e) { _fiItems = []; }
       filesRenderList();
@@ -3443,7 +3459,7 @@
         const n = (it.files || []).length;
         const when = it.scanned_at ? new Date(it.scanned_at).toLocaleString() : '';
         return `<div class="fi-item${it.import_id === _fiSel ? ' sel' : ''}" data-imp="${esc(it.import_id)}" tabindex="0" role="button">
-          <div class="fi-item-top"><span class="fi-name" title="${esc(it.target)}">${esc(it.target)}</span><button class="fi-del" data-del="${esc(it.import_id)}" title="Delete this import" aria-label="Delete this import">&#10005;</button></div>
+          <div class="fi-item-top"><span class="fi-name" title="${esc(it.target)}">${esc(it.target)}</span><button class="fi-vis${it.shared ? ' pub' : ''}" data-share="${esc(it.import_id)}" data-on="${it.shared ? 1 : ''}" title="${it.shared ? (it.public ? 'Listed on Public files, for anyone. Click to make it private.' : 'Shared, but the scan it belongs to is private, so it is not listed.') : 'Private. Click to list it on Public files.'}">${it.shared ? 'Public' : 'Private'}</button><button class="fi-del" data-del="${esc(it.import_id)}" title="Delete this import" aria-label="Delete this import">&#10005;</button></div>
           <div class="fi-meta">${esc(when)} &middot; ${n} file${n === 1 ? '' : 's'}${caseName(it.case_id) ? ' &middot; ' + esc(caseName(it.case_id)) : ''}</div>
           <div class="fi-tags">${it.domain ? `<span class="fi-tag dom" title="${it.attached ? 'Part of the File Analysis of this scanned domain' : 'Linked to this domain (not scanned)'}">${esc(it.domain)}</span>` : ''}${tags.map(t => `<span class="fi-tag tool">${esc(t)}</span>`).join('')}</div>
         </div>`;
@@ -3475,6 +3491,34 @@
           + (it.attached
             ? (caseObj ? `<span>Case <b>${esc(caseObj.name)}</b></span>` : '')
             : `<label style="margin-left:auto;display:flex;align-items:center;gap:.4rem">Case <select id="fi-move" style="width:auto;min-width:170px;padding:.25rem .4rem;font-size:.72rem" title="File this import in a case, or take it out"></select></label>`);
+        // The same lock as on a scan card: private (closed) or on Public files (open).
+        const lock = document.createElement('button');
+        lock.className = 'btn btn-sm fi-lock';
+        lock.style.marginLeft = 'auto';
+        // The list is reloaded after each change: always read the current item.
+        const cur = () => _fiItems.find(x => x.import_id === importId) || it;
+        const paint = () => {
+          const it = cur();
+          lock.classList.remove('sure');
+          lock.innerHTML = it.shared ? '&#128275;' : '&#128274;';
+          lock.title = it.shared ? 'Listed on Public files. Click to make it private again' : 'Private. Click to list it on Public files';
+          lock.style.color = it.shared ? 'var(--muted)' : 'var(--amber)';
+        };
+        paint();
+        _fiPaintLock = paint;
+        lock.addEventListener('click', async e => {
+          e.stopPropagation();  // the card head folds the card on a click
+          const makePublic = !cur().shared;
+          // Publishing asks twice: the analysis becomes visible to anyone.
+          if (makePublic && !lock.classList.contains('sure')) { lock.classList.add('sure'); lock.title = 'Click again to list it on Public files'; lock.style.color = 'var(--green)'; showToast('Click the lock again to list this file on Public files', 3500); setTimeout(() => { if (lock.isConnected && lock.classList.contains('sure')) paint(); }, 4000); return; }
+          try {
+            const resp = await fetch('/files/' + encodeURIComponent(importId) + '/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: makePublic }) });
+            if (!resp.ok) throw new Error();
+            showToast(makePublic ? 'Listed on Public files' : 'Private again', 2500);
+          } catch (err) { showToast('Could not change the visibility of this import', 3000); }
+          await filesLoad();
+          paint();
+        });
         main.prepend(banner);
         const move = document.getElementById('fi-move');
         if (move) {
@@ -3493,6 +3537,8 @@
         }
         const card = main.querySelector('.card');
         if (!card) return;
+        // On the right of the card, where a scan has its lock.
+        (card.querySelector('.card-head') || card).appendChild(lock);
         card.classList.add('open');
         const efa = [...card.querySelectorAll('details')].find(x => (x.querySelector('.sum-label')?.textContent || '') === 'File Analysis');
         if (efa) {
@@ -3517,6 +3563,21 @@
       $('fi-case').addEventListener('change', () => { $('fi-new-case').hidden = $('fi-case').value !== '__new'; if (!$('fi-new-case').hidden) $('fi-new-case').focus(); });
       $('fi-filter').addEventListener('input', filesRenderList);
       $('fi-list').addEventListener('click', async e => {
+        const vis = e.target.closest('[data-share]');
+        if (vis) {
+          e.stopPropagation();
+          const makePublic = !vis.dataset.on;
+          // Publishing asks twice: the analysis becomes visible to anyone.
+          if (makePublic && !vis.classList.contains('sure')) { vis.classList.add('sure'); vis.textContent = 'Make public?'; setTimeout(() => { if (vis.isConnected && vis.classList.contains('sure')) { vis.classList.remove('sure'); vis.textContent = 'Private'; } }, 3500); return; }
+          try {
+            const r = await fetch('/files/' + encodeURIComponent(vis.dataset.share) + '/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: makePublic }) });
+            if (!r.ok) throw new Error();
+            showToast(makePublic ? 'Listed on Public files' : 'Private again', 2500);
+          } catch (err) { showToast('Could not change the visibility of this import', 3000); }
+          await filesLoad();
+          if (_fiPaintLock) _fiPaintLock();
+          return;
+        }
         const del = e.target.closest('[data-del]');
         if (del) {
           e.stopPropagation();
@@ -3544,13 +3605,14 @@
           body.append('new_case', name); body.append('folder_id', $('fi-folder').value);
         } else body.append('case_id', cv);
         body.append('domain', $('fi-domain').value.trim());
+        if ($('fi-public').checked) body.append('public', 'true');
         _fiBusy = true; $('fi-go').disabled = true; _fiStatus('Uploading and analysing... large files take a while.');
         try {
           const r = await fetch('/files/upload', { method: 'POST', body });
           const d = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(d.detail || ('Error ' + r.status));
           _fiStatus(d.files + (d.files === 1 ? ' file' : ' files') + ' analysed' + (d.attached ? ', added to the File Analysis of ' + d.related_domain : '') + '.', 'ok');
-          input.value = ''; _fiPick(null);
+          input.value = ''; _fiPick(null); $('fi-public').checked = false;
           if (cv === '__new') await _fiLoadCases();
           await filesLoad();
           filesOpen(d.import_id);
@@ -5865,6 +5927,56 @@
       return h;
     }
 
+    // ── Installers and archives: unpack and list what is inside ───────────────
+    const _UNPACK_NAMES = { nsis: 'NSIS installer', inno: 'Inno Setup installer', msi: 'MSI package', cab: 'Cabinet archive', sfx: 'Self-extracting archive', '7z': '7z archive', zip: 'Zip archive', tar: 'Tar archive', gzip: 'Gzip file', xz: 'XZ file', bzip2: 'Bzip2 file' };
+    function _renderUnpack(d) {
+      if (!d || d.status !== 'ok') return `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc((d && (d.error || d.status)) || 'No result')}</div>`;
+      const files = d.files || [];
+      const size = b => !b ? '0 B' : b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+      const analysed = files.filter(f => f.entry_path).length;
+      let h = `<div style="font-size:.64rem;color:var(--muted);padding:.1rem 0 .3rem">${esc(d.label || d.kind || '')} &middot; unpacked with ${esc(d.tool || '')} &middot; ${d.total_files || files.length} file${(d.total_files || files.length) === 1 ? '' : 's'}, ${size(d.total_size)} &middot; ${analysed} analysed and added to the file list</div>`;
+      if (d.note || d.truncated) h += `<div style="font-size:.62rem;color:var(--amber);padding:0 0 .3rem">Incomplete: ${esc(d.note || 'only part of the files is listed')}</div>`;
+      h += `<div style="max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:4px"><table style="width:100%;font-size:.63rem;border-collapse:collapse"><tr style="text-align:left;color:var(--muted)"><th style="padding:.2rem .4rem">File</th><th style="padding:.2rem .4rem">Size</th><th style="padding:.2rem .4rem">SHA-256</th><th style="padding:.2rem .4rem"></th></tr>`;
+      files.forEach(f => {
+        h += `<tr style="border-top:1px solid var(--border)"><td style="padding:.2rem .4rem;font-family:var(--mono);word-break:break-all">${esc(f.name)}</td><td style="padding:.2rem .4rem;white-space:nowrap">${size(f.size)}</td><td style="padding:.2rem .4rem;font-family:var(--mono);color:var(--dim)" title="${esc(f.sha256 || '')}">${esc((f.sha256 || '').slice(0, 16))}</td><td style="padding:.2rem .4rem;color:${f.entry_path ? 'var(--green)' : 'var(--dim)'};white-space:nowrap">${f.entry_path ? 'analysed' : 'listed'}</td></tr>`;
+      });
+      return h + '</table></div>';
+    }
+    function _unpackForm(resultId, path, upId, kind, note) {
+      const pw = kind === 'zip' || kind === '7z' || kind === 'sfx';
+      return `<div style="padding:.25rem 0;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem">
+        ${pw ? `<input type="text" id="${upId}-pw" value="infected" placeholder="password" autocomplete="off" spellcheck="false" maxlength="128" style="font-size:.66rem;padding:.2rem .4rem;width:130px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text)" title="Password of the archive, if it has one"/>` : ''}
+        <button class="btn btn-sm" style="font-size:.68rem;color:#f59e0b;border-color:rgba(245,158,11,.3)" onclick="_unpackRun('${resultId}','${esc(path)}','${upId}')">&#9654; Unpack</button>
+        <span style="font-size:.6rem;color:var(--dim)">${esc(note || '7-Zip, innoextract or msiextract list and extract what is inside. The file is read, never run.')}</span></div>`;
+    }
+    async function _unpackRun(resultId, path, upId) {
+      const body = document.getElementById(upId + '-body');
+      const password = (document.getElementById(upId + '-pw') || {}).value || '';
+      const kind = body ? body.dataset.kind : '';
+      if (body) body.innerHTML = '<span style="font-size:.68rem;color:var(--muted)">&#x23F3; Unpacking&hellip;</span>';
+      try {
+        const resp = await fetch(`/results/${resultId}/efa/extract?path=${encodeURIComponent(path)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || ('Error ' + resp.status));
+        if (data.status !== 'ok') {
+          if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(data.error || data.status)}</div>` + _unpackForm(resultId, path, upId, kind);
+          showToast('Unpacking: ' + (data.error || data.status), 3500);
+          return;
+        }
+        _pythonRemember(resultId, path, e => { e.installer = data; });
+        if (body) body.innerHTML = _renderUnpack(data);
+        const added = (data.files || []).filter(f => f.entry_path).length;
+        if (data.efa && added && typeof currentResults !== 'undefined') {
+          const r = currentResults.find(x => x._id === resultId);
+          if (r) { const known = new Set((r.efa || []).map(x => x.path)); data.efa.forEach(x => { if (!known.has(x.path)) r.efa.push(x); }); }
+        }
+        showToast(`Unpacked: ${(data.files || []).length} file${(data.files || []).length === 1 ? '' : 's'}` + (added ? `, ${added} added to the file list (reopen the result to see them)` : ''), 4500);
+      } catch (err) {
+        if (body) body.innerHTML = `<div style="color:var(--red);font-size:.68rem">&#9888; ${esc(err.message)}</div>` + _unpackForm(resultId, path, upId, kind);
+        showToast('Unpacking failed: ' + err.message, 3500);
+      }
+    }
+
     async function _officeRun(resultId, path, ofId) {
       const body = document.getElementById(ofId + '-body');
       const password = (document.getElementById(ofId + '-pw') || {}).value || '';
@@ -6735,6 +6847,18 @@
         h += `</div></details>`;
       }
       // ── Go - symbols, build information and types (GoReSym) ──────────────────
+      if (e.is_installer || e.installer) {
+        const upId = 'up-' + Math.random().toString(36).slice(2, 9);
+        const inst = e.installer;
+        const kindName = _UNPACK_NAMES[e.is_installer] || 'Package';
+        h += `<details style="margin-top:.4rem"${inst ? ' open' : ''}>
+          <summary style="font-size:.67rem;color:var(--muted);cursor:pointer;user-select:none;display:flex;align-items:center;gap:.3rem"><span style="font-size:.6rem;font-weight:700;color:#f59e0b;border:1px solid #f59e0b44;padding:.03rem .25rem;border-radius:3px;flex-shrink:0">UNPACK</span>${esc(kindName)}${inst && inst.total_files ? ` (${inst.total_files} files)` : ''} &#9654;</summary>
+          <div id="${upId}-body" data-kind="${esc(e.is_installer || '')}" style="margin-top:.3rem">`;
+        if (inst) h += _renderUnpack(inst);
+        else if (resultId) h += _unpackForm(resultId, e.path, upId, e.is_installer);
+        else h += `<div style="color:var(--dim);font-size:.67rem">Unpacking not available in read-only view</div>`;
+        h += `</div></details>`;
+      }
       if (e.is_go || e.go) {
         const goId = 'go-' + Math.random().toString(36).slice(2, 9);
         const go = e.go;
@@ -7415,6 +7539,9 @@
         'const _goRows=' + _goRows.toString() + ';',
         'const _goFilter=' + _goFilter.toString() + ';',
         'const _renderGo=' + _renderGo.toString() + ';',
+        'const _UNPACK_NAMES=' + JSON.stringify(_UNPACK_NAMES) + ';',
+        'const _renderUnpack=' + _renderUnpack.toString() + ';',
+        'const _unpackForm=' + _unpackForm.toString() + ';',
         'const _renderJavaSources=' + _renderJavaSources.toString() + ';',
         'const _renderOffice=' + _renderOffice.toString() + ';',
         'const _officeForm=' + _officeForm.toString() + ';',

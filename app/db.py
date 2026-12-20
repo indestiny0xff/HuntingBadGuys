@@ -934,7 +934,7 @@ class _PostgresDB:
             return None
 
     async def get_result_for_viewer(self, result_id: str, viewer_id: str) -> dict | None:
-        """Like get_result, but applies Intel-feed visibility: a private result
+        """Like get_result, but applies Team scan feed visibility: a private result
         is only returned to its owner. Non-private results are returned to anyone."""
         try:
             async with self._pool.acquire() as conn:
@@ -1032,7 +1032,8 @@ class _PostgresDB:
         public page must not depend on it."""
         try:
             async with self._pool.acquire() as conn:
-                where = "WHERE r.is_private = FALSE"
+                # Shared imports (kind "file") have their own page, Public files.
+                where = "WHERE r.is_private = FALSE AND r.data->>'kind' IS DISTINCT FROM 'file'"
                 params: list = []
                 if kind:
                     params.append(kind)

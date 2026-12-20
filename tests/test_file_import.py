@@ -112,7 +112,9 @@ async def test_password_protected_archive(client):
 async def test_refusals(client, monkeypatch):
     await _login(client, "importer4")
     assert (await _upload(client, "empty.bin", b"")).status_code == 400
-    assert (await _upload(client, "a.7z", b"7z\xbc\xaf\x27\x1c" + b"\0" * 40)).status_code == 400
+    # A 7z is kept as one file, for the Unpack view; RAR is still refused.
+    assert (await _upload(client, "a.7z", b"7z\xbc\xaf\x27\x1c" + b"\0" * 40)).status_code == 200
+    assert (await _upload(client, "a.rar", b"Rar!\x1a\x07\x00" + b"\0" * 40)).status_code == 400
     monkeypatch.setattr(efa_svc, "binary_cap", lambda: 64)
     assert (await _upload(client, "big.bin", b"A" * 200)).status_code == 413
     monkeypatch.setattr(files, "_MAX_FILES", 1)

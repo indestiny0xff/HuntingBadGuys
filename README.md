@@ -44,7 +44,7 @@ data, extracted IOCs, static file analysis (APK, IPA, PE, ELF, PDF, scripts),
 disassembly, network-traffic capture and Tor-routed host probes, all queryable
 with a small query language and organised into cases, reports and alerts.
 
-[![Version](https://img.shields.io/badge/version-1.4.3-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-informational)](pyproject.toml)
 
@@ -88,6 +88,26 @@ with a small query language and organised into cases, reports and alerts.
 Every instance carries its own how-to documentation at `/docs` (the **Docs**
 button in the app): one recipe per task, with screenshots.
 
+## Public files
+
+`/public/files`, next to the public scan feed, lists files instead of sites:
+every file analysed on a public scan and every import someone chose to share.
+It has the same layout as the scan feed, with filters made for files (type,
+origin, Go / .NET / PyInstaller / Java, UPX and packers, macros, embedded
+objects, hidden addresses, installers) and the query language over every field
+of a file: `file_type == "pe" AND entropy >= 7.2`,
+`go.module contains "stealer"`, `office.auto_exec.keyword == "AutoOpen"`,
+`installer.files.name endswith ".exe"`. Clicking a file name opens its whole
+analysis on a page of its own. Nothing can be downloaded or run from there.
+
+The query language also compares numbers (`>`, `>=`, `<`, `<=`), accepts
+`true` and `false`, and real lists after `in`. On the scan pages the same file
+fields are written with the `efa.` prefix (`efa.go.module`).
+
+![Public files: filters made for files on the left, one card per file with its tags on the right](docs/public-files.png)
+
+*Public files: installers unpacked into their members, each analysed as a file of its own (harmless sample data).*
+
 ## Files page
 
 Analyse a sample you already have, without scanning anything. The **Files**
@@ -96,17 +116,24 @@ analysis, the assistant and the earlier imports all sit on one page.
 
 ![The Files page: import form and earlier imports on the left, the analysis of the selected import on the right](docs/files-page.png)
 
-*An imported archive: Detect-It-Easy names the obfuscator and the JS view shows the cleaned script with the address it was hiding (harmless sample data).*
+*An imported script: Detect-It-Easy names the obfuscator and the JS view shows the cleaned script with the address it was hiding (harmless sample data).*
 
 - **Import**: drop any file, or a zip of samples. A password-protected zip is
   opened with the password you give (`infected` by default) and each file
-  inside is analysed, 25 at most. 7z and RAR must be repacked as zip.
+  inside is analysed, 25 at most. A 7z is imported as it is and opened with
+  the Unpack view; RAR must be repacked.
 - **Analyse**: the same file view as a file found on a scanned site. Strings,
   hex and Detect-It-Easy for every file; disassembly and pseudo-code for
   executables; JADX for APK, JAR, WAR, AAR, DEX and class files; ILSpy with
   de4dot and .NET Reactor Slayer for .NET; GoReSym for Go programs; pyinstxtractor-ng with uncompyle6
   and pycdc for PyInstaller programs and `.pyc` files; oletools for Office
-  and RTF documents; webcrack and js-beautify for obfuscated JavaScript.
+  and RTF documents; webcrack and js-beautify for obfuscated JavaScript;
+  7-Zip, innoextract and msiextract to take apart NSIS, Inno Setup and MSI
+  installers, CAB, self-extracting programs and archives, whose files are
+  then analysed in turn.
+- **Share**: an import is private. Tick *Share on Public files*, or use the
+  Private / Public switch of an import, to list it with its analysis on the
+  Public files page.
 - **Ask**: the AI button of a file hands it to the reverse agent, which reads
   the decompiled code, macros and cleaned scripts.
 - **Come back**: every import stays in the list on the left with what was
@@ -369,7 +396,8 @@ only the database: `docker compose up -d db` and set
 `HUNTER_DB_DSN=postgresql://hunter:<password>@localhost:5432/hunter`.
 
 Binary analysis tools (radare2, JADX, Detect-It-Easy, ILSpy, de4dot,
-.NET Reactor Slayer, GoReSym, pyinstxtractor-ng, uncompyle6, pycdc, webcrack, nmap, Tor)
+.NET Reactor Slayer, GoReSym, pyinstxtractor-ng, uncompyle6, pycdc, webcrack, 7-Zip,
+innoextract, msitools, nmap, Tor)
 are only installed in the Docker image; the corresponding features report "not
 available" when running outside it.
 
@@ -419,7 +447,7 @@ admin account.
 ```ini
 HUNTER_FEED_INGEST=true
 HUNTER_FEED_INGEST_FEEDS=openphish urlhaus threatfox        # any subset of the sources above
-HUNTER_FEED_EXCLUDE_USERNAMES=admin                         # keep bulk scans out of the Intel feed
+HUNTER_FEED_EXCLUDE_USERNAMES=admin                         # keep bulk scans out of the Team scan feed
 ```
 
 Host cron (if you prefer your own schedule). The script talks to the API, so it
@@ -492,8 +520,14 @@ prefix and a session cookie):
 | `GET /cases/{id}/graph`, `GET /cases/{id}/report`, `PUT /cases/{id}/report` | Graph data and team-shared reports |
 | `GET /cases/{id}/export?format=json\|csv\|stix\|misp` | Indicator export for OpenCTI, MISP, SIEM |
 | `POST /results/{id}/efi`, `POST /results/{id}/efa`, `POST /results/{id}/nt` | IOC extraction, file analysis, traffic capture |
+| `POST /results/{id}/efa/{go,java,dotnet,python,office,js}?path=` | Reversing tools on one file: GoReSym, JADX, .NET, Python, document analysis, script deobfuscation |
+| `POST /results/{id}/efa/extract?path=` | Unpack an installer or an archive (`password` optional in the body) |
+| `GET /results/{id}/efa-entry?path=` | The full analysis of one file (strings, hex, decompiled code) |
 | `GET/POST/DELETE /alerts`, `POST /alerts/{id}/test`, `GET /notifications` | Alert rules |
-| `GET /public/results`, `GET /public/results/{id}`, `POST /public/query` | Public feed (no login) |
+| `GET /public/results`, `GET /public/results/{id}`, `POST /public/query` | Public feed of scans (no login) |
+| `GET /public/files/list`, `GET /public/files/entry`, `POST /public/files/query` | Public feed of files (no login) |
+| `POST /files/upload`, `GET /files/list`, `DELETE /files/{id}` | Import a file (multipart: `file`, optional `password`, `domain`, `case_id`, `public`), list and delete imports |
+| `POST /files/{id}/share` | List an import on Public files (`{"public": true}`) or take it off |
 | `GET /feed/results`, `GET /feed/results/{id}`, `POST /feed/query` | Team feed (login) |
 | `GET /api/blog/posts`, `POST /api/blog/posts` | Blog |
 | `GET /admin/api/users`, `POST /admin/api/users`, `PATCH /admin/api/users/{id}` | Account management (admin) |
@@ -541,11 +575,11 @@ grant more than it holds.
 
 **Feeds**
 
-- **Intel** is the team feed: your own scans and everything filed in the cases
+- **Team scan** is the team feed: your own scans and everything filed in the cases
   of your teams, private scans included. Administrators see everything.
 - **Public** is every scan not marked private, from any team.
 - Until the first team is created the instance behaves as one team: every
-  non-private scan is in everyone's Intel feed.
+  non-private scan is in everyone's Team scan feed.
 
 **Working together**
 
@@ -864,6 +898,14 @@ Reverse engineering and file analysis
   unpacking PyInstaller programs.
 - [uncompyle6](https://github.com/rocky/python-uncompyle6) and
   [pycdc](https://github.com/zrax/pycdc): Python bytecode decompilation.
+- [Universal Extractor 2](https://github.com/Bioruebe/UniExtract2) by Bioruebe:
+  the idea of one tool that takes any installer apart, and the map of which
+  engine reads which format. It is a Windows program, so the engines
+  themselves run here:
+  [7-Zip](https://www.7-zip.org/) by Igor Pavlov (NSIS, CAB, self-extracting
+  programs, archives), [innoextract](https://github.com/dscharrer/innoextract)
+  by Daniel Scharrer (Inno Setup) and
+  [msitools](https://gitlab.gnome.org/GNOME/msitools) (MSI packages).
 - [GoReSym](https://github.com/mandiant/GoReSym) by Mandiant FLARE: function
   names, packages, dependencies, types and strings of Go programs, stripped
   ones included.

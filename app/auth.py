@@ -231,7 +231,7 @@ def _api_key_from_request(request: Request) -> str | None:
 
 
 # POST endpoints that only read: a read-only key may call them.
-_READ_ONLY_POSTS = frozenset({"/query", "/feed/query", "/public/query"})
+_READ_ONLY_POSTS = frozenset({"/query", "/feed/query", "/public/query", "/public/files/query"})
 
 
 def _read_only_allowed(request: Request) -> bool:

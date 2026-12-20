@@ -105,6 +105,21 @@ def _list_result(item: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _entry_public(entry: dict[str, Any]) -> bool:
+    """A file found on a scanned site is as public as its scan. An imported
+    file is public only when the person shared it."""
+    return not entry.get("uploaded") or bool(entry.get("shared"))
+
+
+def _public_copy(item: dict[str, Any]) -> dict[str, Any]:
+    """The result as an anonymous visitor may see it: without the imported
+    files that were not shared."""
+    efa = item.get("efa")
+    if isinstance(efa, list) and any(not _entry_public(e) for e in efa):
+        return {**item, "efa": [e for e in efa if _entry_public(e)]}
+    return item
+
+
 def _case_names() -> dict[str, dict[str, Any]]:
     """case id -> names shown as tags on a result card."""
     out: dict[str, dict[str, Any]] = {}
@@ -122,7 +137,7 @@ def _build_public_results(
     """Results across all users, newest first.
 
     Without a viewer: the public feed, every non-private result. With a
-    viewer: the Intel team feed, filtered by ``iam.feed_visible``."""
+    viewer: the Team scan feed, filtered by ``iam.feed_visible``."""
     scope = iam.feed_scope(viewer) if viewer else None
     names = _case_names()
     out: list[dict[str, Any]] = []
@@ -131,8 +146,10 @@ def _build_public_results(
             continue
         for item in store.values():
             if viewer is None:
-                if item.get("is_private", False):
+                # Shared imports have their own page (Public files).
+                if item.get("is_private", False) or item.get("kind") == "file":
                     continue
+                item = _public_copy(item)
             elif not iam.feed_visible(viewer, uid, item, scope):
                 continue
             d: dict[str, Any] = _slim_result(item) if slim else dict(item)
@@ -177,6 +194,7 @@ async def public_results(
         limit=limit, offset=offset, kind=kind, compact=compact
     )
     if total or rows:
+        rows = [_public_copy(r) for r in rows]
         results = [proj(r) for r in rows] if proj else rows
         return JSONResponse({"total": total, "page": page, "limit": limit, "results": results})
     # Fallback: no DB (local/dev NullDB) — serve from the in-memory store.
@@ -190,11 +208,11 @@ async def public_results(
     return JSONResponse({"total": total, "page": page, "limit": limit, "results": page_items})
 
 
-# ── Authenticated team feed (Intel page) ──────────────────────────────────────
+# ── Authenticated team feed (Team scan page) ──────────────────────────────────────
 
 
 def _feed_excluded_uids() -> list[str]:
-    """User-ids whose results are hidden from the Intel feed (bulk ingest account)."""
+    """User-ids whose results are hidden from the Team scan feed (bulk ingest account)."""
     from ..auth import _username_index as _idx
 
     names = [u.strip() for u in settings.feed_exclude_usernames.split(",") if u.strip()]
@@ -210,7 +228,7 @@ async def feed_results(
     fields: str | None = QParam(default=None),
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Team feed for the Intel page: the viewer's own scans and those filed
+    """Team feed for the Team scan page: the viewer's own scans and those filed
     in the cases of its teams, private ones included; everything for an
     administrator (see ``iam.feed_scope``). Minus the bulk ingest account.
     Keeps EFA/EFI/NT, the value-add over the public feed."""
@@ -258,7 +276,7 @@ async def public_result_page(item_id: str):
 
 @router.get("/feed/r/{item_id}")
 async def feed_result_page(item_id: str):
-    """Authed Intel-team viewer for a single result. Serves the same viewer as
+    """Authed Team scan viewer for a single result. Serves the same viewer as
     /public/r/ — the page detects the /feed/ path and loads the authed detail
     endpoint (/feed/results/{id}), so private-but-owned results are viewable."""
     return HTMLResponse(
@@ -280,12 +298,12 @@ async def public_result_detail(item_id: str) -> JSONResponse:
             if item.get("has_screenshot") and not item.get("screenshot"):
                 result = await _db_module.get_db().get_result(item_id)
                 if result:
-                    return JSONResponse(await blobs.hydrate(result))
-            return JSONResponse(await blobs.hydrate(item))
+                    return JSONResponse(await blobs.hydrate(_public_copy(result)))
+            return JSONResponse(await blobs.hydrate(_public_copy(item)))
     # Not in memory at all: fetch full data including screenshot from DB
     result = await _db_module.get_db().get_result(item_id)
     if result and not result.get("is_private", False):
-        return JSONResponse(await blobs.hydrate(result))
+        return JSONResponse(await blobs.hydrate(_public_copy(result)))
     raise HTTPException(status_code=404, detail="Not found or private")
 
 
@@ -294,7 +312,7 @@ async def feed_result_detail(
     item_id: str,
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
-    """Authed detail for the Intel page: full data (incl. screenshot) of a
+    """Authed detail for the Team scan page: full data (incl. screenshot) of a
     result the viewer has in its team feed."""
     owner, item = repo.find_result(item_id)
     if item is not None and owner is not None:
@@ -311,6 +329,195 @@ async def feed_result_detail(
         result = await _db_module.get_db().get_result_for_viewer(item_id, current_user.id)
         if result:
             return JSONResponse(await blobs.hydrate(result))
+    raise HTTPException(status_code=404, detail="Not found or private")
+
+
+# ── Public files ──────────────────────────────────────────────────────────────
+
+_FILE_HIDDEN = frozenset({"_lean", "uploaded", "shared", "import_id", "raw_stored"})
+_FILE_QUERY_CAP = 5000
+_NOT_A_FILE = frozenset({"fetch_error", "skipped", "empty"})  # nothing was analysed
+
+
+def _file_doc(result: dict[str, Any], entry: dict[str, Any], names: dict) -> dict[str, Any]:
+    """One public file as the query language sees it: its stored summary
+    (type, hashes, tool results) plus where it comes from."""
+    from .files import file_tags
+
+    path = str(entry.get("path") or "")
+    imported = bool(entry.get("uploaded"))
+    scanned = result.get("kind") != "file"
+    doc = {k: v for k, v in entry.items() if k not in _FILE_HIDDEN}
+    doc.update(
+        result_id=result.get("_id"),
+        name=path.rsplit("!", 1)[-1].rsplit("/", 1)[-1] or path,
+        source="import" if imported else "scan",
+        target=(entry.get("import_name") if imported else None) or result.get("target"),
+        domain=result.get("target") if scanned else result.get("related_domain"),
+        scanned_at=(entry.get("imported_at") if imported else None) or result.get("scanned_at"),
+        tags=file_tags(entry),
+    )
+    meta = names.get(result.get("case_id") or "")
+    if meta:
+        doc["case_name"], doc["folder_name"] = meta["case_name"], meta["folder_name"]
+    return doc
+
+
+def _public_file_docs() -> list[dict[str, Any]]:
+    """Every analysed file an anonymous visitor may see, newest first."""
+    names = _case_names()
+    out: list[dict[str, Any]] = []
+    for store in _stores.values():
+        for item in store.values():
+            if item.get("is_private", False):
+                continue
+            out.extend(
+                _file_doc(item, e, names)
+                for e in item.get("efa") or []
+                if isinstance(e, dict)
+                and e.get("path")
+                and e.get("file_type") not in _NOT_A_FILE
+                and _entry_public(e)
+            )
+    out.sort(key=lambda d: str(d.get("scanned_at") or ""), reverse=True)
+    return out
+
+
+def _die_values(doc: dict[str, Any]) -> list[Any]:
+    """Detect-It-Easy detections. The analysis at import stores one report
+    (`{"values": [...]}`); running it from the file view stores a list of them."""
+    die = doc.get("die")
+    reports = die if isinstance(die, list) else [die]
+    out: list[Any] = []
+    for report in reports:
+        if isinstance(report, dict) and isinstance(report.get("values"), list):
+            out.extend(report["values"])
+    return out
+
+
+def _file_summary(doc: dict[str, Any]) -> list[str]:
+    """The headline of each tool that ran, for the card."""
+    out: list[str] = []
+    for value in _die_values(doc)[:4]:
+        if isinstance(value, dict) and value.get("string"):
+            out.append(str(value["string"]))
+    go = doc.get("go") or {}
+    if go.get("status") == "ok":
+        out.append(f"Go {go.get('go_version') or '?'} {go.get('module') or ''}".strip())
+    dotnet = doc.get("dotnet") or {}
+    if dotnet.get("status") == "ok":
+        found = dotnet.get("obfuscator") or dotnet.get("detected")
+        out.append(f".NET: {found}" if found else ".NET decompiled")
+    python = doc.get("python") or {}
+    if python.get("status") == "ok":
+        out.append(f"Python {python.get('python_version') or ''}".strip())
+    office = doc.get("office") or {}
+    if office.get("status") == "ok":
+        macros = len(office.get("macros") or [])
+        auto = ", ".join(str(a.get("keyword")) for a in (office.get("auto_exec") or [])[:3])
+        if macros:
+            out.append(
+                f"{macros} macro{'s' if macros != 1 else ''}" + (f": {auto}" if auto else "")
+            )
+    for key in ("unpacked", "packed"):
+        if isinstance(doc.get(key), dict):
+            packer = doc[key].get("packer") or "packer"
+            out.append(f"{packer} {'unpacked' if key == 'unpacked' else 'not restored'}")
+    return out[:8]
+
+
+def _file_card(doc: dict[str, Any]) -> dict[str, Any]:
+    """What the Public files list needs for one card and its quick filters."""
+    keys = (
+        "result_id",
+        "path",
+        "name",
+        "file_type",
+        "magic",
+        "size",
+        "sha256",
+        "md5",
+        "entropy",
+        "entropy_label",
+        "source",
+        "target",
+        "domain",
+        "url",
+        "scanned_at",
+        "tags",
+        "embedded_in",
+        "case_name",
+        "folder_name",
+    )
+    card = {k: doc[k] for k in keys if doc.get(k) not in (None, "", [])}
+    card["summary"] = _file_summary(doc)
+    return card
+
+
+@router.get("/public/files", include_in_schema=False)
+async def public_files_page():
+    from .pages import page_response
+
+    return page_response("public_files.html")
+
+
+@router.get("/public/files/view", include_in_schema=False)
+async def public_file_page():
+    """One public file on its own page, everything expanded."""
+    return HTMLResponse(
+        render_page("public_files.html"),
+        headers={"X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet"},
+    )
+
+
+@router.get("/public/files/list")
+async def public_files(
+    page: int = QParam(default=1, ge=1), limit: int = QParam(default=1000, ge=1, le=2000)
+) -> JSONResponse:
+    """Analysed files of every public scan, and the imports people shared."""
+    docs = _public_file_docs()
+    start = (page - 1) * limit
+    return JSONResponse(
+        {
+            "total": len(docs),
+            "page": page,
+            "limit": limit,
+            "files": [_file_card(d) for d in docs[start : start + limit]],
+        }
+    )
+
+
+@router.post("/public/files/query")
+async def public_files_query(req: QueryRequest) -> JSONResponse:
+    """Run the query language against the public files. A field is a key of
+    the file's stored summary: ``file_type``, ``sha256``, ``tags``,
+    ``go.module``, ``office.auto_exec.keyword``, ``die.values.name``..."""
+    try:
+        query_validate(req.query)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Query syntax error: {exc}")
+    hits = filter_results(req.query, _public_file_docs())
+    return JSONResponse([_file_card(d) for d in hits[:_FILE_QUERY_CAP]])
+
+
+@router.get("/public/files/entry")
+async def public_file_entry(
+    result_id: str = QParam(..., max_length=80), path: str = QParam(..., max_length=1000)
+) -> JSONResponse:
+    """The whole stored analysis of one public file. Reading only: the file
+    itself is not served here and no tool can be started."""
+    for store in _stores.values():
+        item = store.get(result_id)
+        if item is None:
+            continue
+        if item.get("is_private", False):
+            break
+        entry = next((e for e in item.get("efa") or [] if e.get("path") == path), None)
+        if entry is None or not _entry_public(entry):
+            break
+        full = await blobs.full_entry(result_id, entry)
+        doc = _file_doc(item, {k: v for k, v in full.items() if k != "_raw"}, _case_names())
+        return JSONResponse(doc)
     raise HTTPException(status_code=404, detail="Not found or private")
 
 

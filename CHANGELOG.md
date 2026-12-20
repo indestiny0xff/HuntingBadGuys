@@ -7,6 +7,53 @@ admin console under the Changelog tab.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-20
+
+### Added
+
+- Public files page (`/public/files`), next to the public scan feed: every
+  file analysed on a public scan and every shared import, with the look of
+  the scan feed, filters made for files, the query language over every field
+  of a file, and a page of its own for each file with everything expanded.
+- Sharing an import: a "Share on Public files" box at import and a Private /
+  Public switch on each import, plus the lock on the card of the open file, as on a
+  scan. Imports stay private unless shared.
+- Installers and archives: an Unpack view takes apart NSIS, Inno Setup and MSI
+  installers, CAB, self-extracting programs, 7z, zip and tar with 7-Zip,
+  innoextract and msiextract, following Universal Extractor 2. The files
+  inside are listed with their hash and the ones worth it are analysed as
+  files of the result. The package is read, never run. The reverse agent can
+  start it too (`extract`). 7z files can now be imported.
+- Query language: `>`, `>=`, `<`, `<=` on numbers, `true` / `false`, real
+  lists after `in`, and the file fields (`efa.go.module`,
+  `efa.office.auto_exec.keyword`, `efa.installer.files.name`...) in the
+  reference of every page.
+- More tags on files: Macros, Auto-run macro, External link, Embedded object,
+  Deobfuscated, Decompiled, AI cleaned source, High entropy, Still packed,
+  Installer, Archive, Unpacked.
+- An App button in the header of the Files page.
+- Docs and README: new pictures of the App, Files, Team scan and Public files
+  pages with the new header.
+- API: file import, the import list, sharing and deleting an import are now
+  under `/api/v1` with an API key, next to the file tools, unpacking and the
+  public files feed; the API reference and the docs describe them.
+
+### Changed
+
+- "Public" is now "Public scan" in every menu, with "Public files" beside it.
+- The header is reordered: Files (or App, on the Files page) first, then
+  Team scan, Public scan, Public files and Blog; the case tools; Guide and
+  Docs; then the account with Teams, API, Admin and Logout, and the theme.
+- "Intel" is now "Team scan" in every menu, page and document. Its address
+  (`/intel`) and the `/feed/*` API paths are unchanged.
+- The page of one public scan uses the width of a desktop screen and no longer
+  shows the yellow notice.
+
+### Fixed
+
+- A file imported into a public scan was readable on that scan's public page.
+  It now stays hidden until its import is shared.
+
 ## [1.4.3] - 2026-12-20
 
 ### Added

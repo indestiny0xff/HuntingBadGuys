@@ -11,7 +11,7 @@ Grammar (EBNF):
               | field "exists"
               | field "not" "exists"
     field     = IDENT ("." IDENT)*        (hyphens allowed inside IDENT)
-    op        = "==" | "!=" | "contains" | "startswith" | "endswith" | "~=" | "in"
+    op        = "==" | "!=" | ">" | ">=" | "<" | "<=" | "contains" | "startswith" | "endswith" | "~=" | "in"
     value     = STRING | NUMBER
 
 Examples:
@@ -65,8 +65,14 @@ _KEYWORDS: dict[str, TT] = {
     "exists": TT.EXISTS,
 }
 _OPERATORS: frozenset[str] = frozenset(
-    {"==", "!=", "~=", "contains", "startswith", "endswith", "in"}
+    {"==", "!=", "~=", ">=", "<=", ">", "<", "contains", "startswith", "endswith", "in"}
 )
+_NUMERIC = {
+    ">": lambda a, b: a > b,
+    ">=": lambda a, b: a >= b,
+    "<": lambda a, b: a < b,
+    "<=": lambda a, b: a <= b,
+}
 
 
 def tokenize(text: str) -> list[Token]:
@@ -105,9 +111,13 @@ def tokenize(text: str) -> list[Token]:
             tokens.append(Token(TT.STRING, "".join(buf)))
             i = j + 1
 
-        elif text[i : i + 2] in ("==", "!=", "~="):
+        elif text[i : i + 2] in ("==", "!=", "~=", ">=", "<="):
             tokens.append(Token(TT.OP, text[i : i + 2]))
             i += 2
+
+        elif ch in "<>":
+            tokens.append(Token(TT.OP, ch))
+            i += 1
 
         elif ch.isdigit() or (ch == "-" and i + 1 < n and text[i + 1].isdigit()):
             j = i + 1
@@ -170,7 +180,7 @@ class NotNode:
 class CompareNode:
     field: str
     op: str
-    value: str | int | float
+    value: str | int | float | tuple
 
 
 @dataclass(frozen=True)
@@ -264,10 +274,24 @@ class _Parser:
         op = str(self._cur.value)
         self._pos += 1
 
+        # A flag is written bare: is_go == true
+        if self._cur.type == TT.IDENT and str(self._cur.value).lower() in ("true", "false"):
+            flag = str(self._cur.value).lower()
+            self._pos += 1
+            return CompareNode(field, op, flag)
         if self._cur.type not in (TT.STRING, TT.NUMBER):
             raise QueryParseError(f"expected value after operator, got {self._cur}")
         value = self._cur.value
         self._pos += 1
+        if op == "in":
+            # A list: file_type in ["pe", "elf"]. Brackets and commas are not
+            # tokens, so the values simply follow each other.
+            values = [value]
+            while self._cur.type in (TT.STRING, TT.NUMBER):
+                values.append(self._cur.value)
+                self._pos += 1
+            if len(values) > 1:
+                return CompareNode(field, op, tuple(values))  # type: ignore[arg-type]
         return CompareNode(field, op, value)  # type: ignore[arg-type]
 
 
@@ -361,6 +385,13 @@ def _match_single(actual: Any, op: str, expected: Any) -> bool:
         return any(_match_single(item, op, expected) for item in actual)
     if actual is None:
         return False
+    if isinstance(expected, tuple):  # in ["a", "b"]: equal to one of them
+        return str(actual).lower() in {str(x).lower() for x in expected}
+    if op in _NUMERIC:  # numbers only: a size, an entropy, a status code
+        try:
+            return not isinstance(actual, bool) and _NUMERIC[op](float(actual), float(expected))
+        except (TypeError, ValueError):
+            return False
     a = str(actual).lower()
     e = str(expected).lower()
     match op:

@@ -25,6 +25,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from .. import audit, blobs, iam, repo
 from .. import db as _db_module
@@ -178,6 +179,49 @@ def _domain_result(user: UserInDB, domain: str, case_id: str) -> tuple[str, dict
     return None
 
 
+def file_tags(e: dict) -> list[str]:
+    """Short labels of what one analysed file is and what was found in it:
+    shown on the file rows, and what the Public files page filters on."""
+    office = e.get("office") if isinstance(e.get("office"), dict) else {}
+    jadx = (e.get("apk") or {}).get("jadx") or e.get("jadx") or {}
+    entropy = e.get("entropy")
+    return [
+        tag
+        for tag, on in (
+            ("UPX unpacked", e.get("unpacked")),
+            ("Still packed", e.get("packed")),
+            ("Go", e.get("is_go")),
+            (".NET", e.get("is_dotnet")),
+            ("PyInstaller", e.get("is_pyinstaller")),
+            ("Python bytecode", e.get("is_pyc")),
+            ("Java", e.get("file_type") == "jar"),
+            ("Android", e.get("file_type") == "apk"),
+            ("Office", e.get("is_office")),
+            ("Installer", e.get("is_installer") in ("nsis", "inno", "msi", "sfx")),
+            (
+                "Archive",
+                e.get("is_installer") in ("cab", "7z", "zip", "tar", "gzip", "xz", "bzip2"),
+            ),
+            ("Unpacked", (e.get("installer") or {}).get("status") == "ok"),
+            ("Script", e.get("script_kind")),
+            ("Macros", office.get("macros")),
+            ("Auto-run macro", office.get("auto_exec")),
+            ("External link", office.get("external_links") or office.get("dde")),
+            ("Embedded object", office.get("objects")),
+            ("Deobfuscated", (e.get("jsdeobf") or {}).get("changed")),
+            (
+                "Decompiled",
+                jadx.get("classes")
+                or (e.get("dotnet") or {}).get("classes")
+                or (e.get("python") or {}).get("modules"),
+            ),
+            ("AI cleaned source", e.get("ai_source")),
+            ("High entropy", isinstance(entropy, int | float) and entropy >= 7.2),
+        )
+        if on
+    ]
+
+
 def _imports(owner: str, r: dict) -> dict[str, dict[str, Any]]:
     """Imports held by one result, keyed by import id."""
     out: dict[str, dict[str, Any]] = {}
@@ -195,6 +239,9 @@ def _imports(owner: str, r: dict) -> dict[str, dict[str, Any]]:
                 "case_id": r.get("case_id"),
                 "attached": r.get("kind") != "file",
                 "domain": r.get("target") if r.get("kind") != "file" else r.get("related_domain"),
+                # On the Public files page: shared, and not inside a private scan.
+                "shared": bool(e.get("shared")),
+                "public": bool(e.get("shared")) and not r.get("is_private", False),
                 "files": [],
             },
         )
@@ -205,21 +252,7 @@ def _imports(owner: str, r: dict) -> dict[str, dict[str, Any]]:
                 "size": e.get("size"),
                 "sha256": e.get("sha256"),
                 "embedded": bool(e.get("embedded_in")),
-                "tags": [
-                    tag
-                    for tag, on in (
-                        ("UPX unpacked", e.get("unpacked")),
-                        ("Go", e.get("is_go")),
-                        (".NET", e.get("is_dotnet")),
-                        ("PyInstaller", e.get("is_pyinstaller")),
-                        ("Python bytecode", e.get("is_pyc")),
-                        ("Java", e.get("file_type") == "jar"),
-                        ("Android", e.get("file_type") == "apk"),
-                        ("Office", e.get("is_office")),
-                        ("Script", e.get("script_kind")),
-                    )
-                    if on
-                ],
+                "tags": file_tags(e),
             }
         )
     return out
@@ -272,6 +305,49 @@ async def delete_import(
     return {"status": "ok"}  # already gone
 
 
+class ShareRequest(BaseModel):
+    public: bool
+
+
+@router.post("/files/{import_id}/share")
+async def share_import(
+    import_id: str, req: ShareRequest, current_user: UserInDB = Depends(get_current_user)
+) -> dict[str, Any]:
+    """List one import on the Public files page, or take it off. Files that
+    joined a scanned domain follow that scan too: a private scan stays private."""
+    for rid, r in list(_store_for(current_user.id).items()):
+        found = _imports(current_user.id, r).get(import_id)
+        if not found:
+            continue
+        iam.authorize_result(current_user, None, rid, "case.write")
+        for lean in list(r.get("efa") or []):
+            if not lean.get("uploaded") or str(lean.get("import_id") or rid) != import_id:
+                continue
+            full = await blobs.full_entry(rid, lean)
+            if req.public:
+                full["shared"] = True
+            else:
+                full.pop("shared", None)
+            fresh = await blobs.put(rid, full)
+            r["efa"] = [fresh if x.get("path") == fresh.get("path") else x for x in r["efa"]]
+        updates: dict[str, Any] = {"efa": r["efa"]}
+        if r.get("kind") == "file":
+            r["is_private"] = updates["is_private"] = not req.public
+        await _db_module.get_db().patch_result(current_user.id, rid, updates)
+        audit.record(
+            current_user,
+            "file.share" if req.public else "file.unshare",
+            r.get("case_id"),
+            str(found["target"]),
+        )
+        return {
+            "status": "ok",
+            "shared": req.public,
+            "public": req.public and not r.get("is_private", False),
+        }
+    raise HTTPException(status_code=404, detail="Import not found")
+
+
 @router.post("/files/upload")
 async def upload_file(
     file: UploadFile = File(...),
@@ -280,6 +356,7 @@ async def upload_file(
     new_case: str = Form("", max_length=120),
     folder_id: str = Form("", max_length=80),
     domain: str = Form("", max_length=300),
+    public: bool = Form(False),
     current_user: UserInDB = Depends(get_current_user),
 ) -> JSONResponse:
     """Import a sample (or a zip of samples) and analyse it statically.
@@ -287,7 +364,10 @@ async def upload_file(
     With a domain that was scanned (in the given case, else in the caller's
     own results) the files join that result's file analysis. Otherwise they
     form a result of their own, filed in the given case: an existing one, or
-    a new one created in the given folder."""
+    a new one created in the given folder.
+
+    An import is private unless ``public`` is set: it is then listed on the
+    Public files page, with its analysis, for anyone."""
     new_case = new_case.strip()
     if case_id:
         iam.authorize_case(current_user, None, case_id, "scan.run")
@@ -319,10 +399,10 @@ async def upload_file(
     name = _clean_name(file.filename or "")
 
     archive = False
-    if data[:6] in (b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07"):
+    if data[:6] == b"Rar!\x1a\x07":
         raise HTTPException(
             status_code=400,
-            detail="7z and RAR archives are not supported: repack the sample as a zip",
+            detail="RAR archives are not supported: repack the sample as a zip or a 7z",
         )
     try:
         if _is_container(name, data):
@@ -344,6 +424,8 @@ async def upload_file(
     target = name if archive or len(entries) != 1 else entries[0]["path"].rsplit("/", 1)[-1]
     for entry in entries:
         entry.update(import_id=import_id, imported_at=now, import_name=target)
+        if public:
+            entry["shared"] = True
 
     if host:  # an extension of that domain's file analysis
         owner, result = host
@@ -370,7 +452,7 @@ async def upload_file(
             "kind": "file",
             "target": target,
             "scanned_at": now,
-            "is_private": True,  # an imported sample never reaches the public feed
+            "is_private": not public,  # private unless the person shares it
             "uploaded": True,
             "archive": name if archive else None,
             "size": len(data),
@@ -389,7 +471,9 @@ async def upload_file(
         "file.import",
         case_id or None,
         target,
-        f"{len(entries)} file(s) analysed" + (f", attached to {related}" if host else ""),
+        f"{len(entries)} file(s) analysed"
+        + (f", attached to {related}" if host else "")
+        + (", shared on Public files" if public else ""),
     )
     log.info("[%s] file import: %s (%d files)", current_user.username, target, len(entries))
     return JSONResponse(

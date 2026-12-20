@@ -116,8 +116,11 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   scanned domain's result when the import names one (paths under
   `/imported/`, kept on rescan), else in a private result of kind `file`.
   Code that walks results by `kind` must expect `file` (no site, no DNS).
-  Uploads are never executed and never public; zips are opened in memory
-  with pyzipper.
+  Uploads are never executed; zips are opened in memory with pyzipper. An
+  upload is private unless shared (`shared` on its entries, set by
+  `/files/{id}/share` or the `public` form field; a `file` result is then
+  not private). Anything anonymous must go through `public._entry_public` /
+  `_public_copy`: an unshared upload inside a public scan stays hidden.
 - `app/services/office_svc.py` runs `office_worker.py` (oletools) in its own
   process with a bare environment and limits; the worker imports nothing from
   the app. Embedded objects come back as new `efa` entries (`embedded_in`).
@@ -151,6 +154,21 @@ per user with cases, reports, alerts, a public feed and a blog. Single
   started. The long lists live under `go.go_symbols`, which `blobs.HEAVY`
   keeps out of results. The Dockerfile checks the download against
   `GORESYM_SHA256`; `tests/test_go.py` checks these.
+- `app/routes/public.py` also serves Public files (`static/public_files.html`
+  at `/public/files`, one file at `/public/files/view`): one document per
+  public file (`_file_doc`: the lean entry plus `name`, `source`, `target`,
+  `domain`, `tags`), queried with the same engine. `static/filefields.js` is
+  the single list of file fields for the query help of every page (plain on
+  Public files, `efa.`-prefixed on the scan pages): add a new file field there.
+  `files.file_tags` is the one place that decides the tags of a file.
+- `app/services/unpack_svc.py` unpacks installers and archives with 7-Zip,
+  innoextract and msiextract (the engines behind Universal Extractor 2, which
+  is Windows-only and may start the installer: never add it or wine). The
+  sample is written read-only and only those tools start; the output folder
+  is watched (size, file count) and `harvest` reads back regular files inside
+  it only, never a link. Members worth analysing become `efa` entries
+  (`embedded_in`) through `extraction._add_children`; `tests/test_unpack.py`
+  checks these.
 - Tool pins (Playwright, radare2, JADX, Detect-It-Easy, Temurin, ILSpy,
   GoReSym, pyinstxtractor-ng, uncompyle6, webcrack) are Dockerfile
   `ARG`s updated by `scripts/update_deps.py`; keep the Playwright pin identical

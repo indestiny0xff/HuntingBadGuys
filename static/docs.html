@@ -143,8 +143,9 @@
   <a href="/" class="logo"><span class="logo-wm">{{BRAND_A}}<em>{{BRAND_B}}</em></span></a>
   <div class="hdr-right">
     <a href="/app" class="btn">App</a>
-    <a href="/" class="btn">Public</a>
-    <a href="/intel" class="btn" id="nav-intel" style="display:none">Intel</a>
+    <a href="/intel" class="btn" id="nav-intel" style="display:none">Team scan</a>
+    <a href="/" class="btn">Public scan</a>
+    <a href="/public/files" class="btn">Public files</a>
     <a href="/blog" class="btn">Blog</a>
     <a href="/docs" class="btn" aria-current="page">Docs</a>
     <div class="theme-menu"><button type="button" class="btn theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:var(--text)"></span>Black</button></div></div>
@@ -169,7 +170,7 @@
 <ol>
   <li>Open the address of your server and sign in. A new teammate creates an account on the sign-in page with the invite code the administrator gave them, or signs in with single sign-on when it is configured.</li>
   <li>You land on the <b>App</b> page. The left column holds your folders and cases, the scan form, the saved-results filter, alerts and notifications. Results appear on the right.</li>
-  <li>The header leads everywhere else: <span class="ui">Public</span> and <span class="ui">Intel</span> (feeds), <span class="ui">Blog</span>, <span class="ui">Assistant</span>, <span class="ui">Coworking</span>, <span class="ui">Teams</span>, <span class="ui">API</span>, and <span class="ui">Admin</span> for administrators.</li>
+  <li>The header leads everywhere else: <span class="ui">Files</span>, then the feeds (<span class="ui">Team scan</span>, <span class="ui">Public scan</span>, <span class="ui">Public files</span>) and <span class="ui">Blog</span>, <span class="ui">Assistant</span>, <span class="ui">Coworking</span>, <span class="ui">Teams</span>, <span class="ui">API</span>, and <span class="ui">Admin</span> for administrators.</li>
   <li>Press <span class="ui">Guide</span> for a setup checklist and a guided tour of the page.</li>
 </ol>
 <figure><img src="/docs/img/app.jpg" alt="The App page: cases and scan form on the left, results on the right" loading="lazy"/><figcaption>The App page with a case selected and one result opened on its DNS section.</figcaption></figure>
@@ -261,15 +262,15 @@
   <li>Open the EFA section and a file: type, entropy, hex view, strings, and for executables the disassembly with pseudo-code (radare2 and r2ghidra), Detect-It-Easy signatures (they appear on their own when the file is opened, for every kind of file), and decompiled Java for Android packages (JADX).</li>
   <li>Press the arrow button on a file to open its full analysis in its own tab, which leaves more room for the disassembly and the pseudo-code side by side.</li>
   <li>Press <span class="ui">AI</span> on a file to let the reverse agent walk the functions and report behaviour, configuration and indicators.</li>
-  <li>You do not have to run the decompilers first. When the agent sees that a tool's result is missing (Go symbols, JADX, .NET, Python, document analysis, script deobfuscation), it starts that tool itself, as if it had pressed the button, and carries on with the result; the run's steps show which ones it started. The buttons still work the same for you. It only does this in a run you start on a file, never on its own, and for a few tools per run.</li>
+  <li>You do not have to run the decompilers first. When the agent sees that a tool's result is missing (Go symbols, JADX, .NET, Python, document analysis, script deobfuscation, unpacking an installer), it starts that tool itself, as if it had pressed the button, and carries on with the result; the run's steps show which ones it started. The buttons still work the same for you. It only does this in a run you start on a file, never on its own, and for a few tools per run.</li>
   <li>When the agent rebuilt code (the main routine, a decoder, a deobfuscated script or macro), that code is saved under the file in an <span class="ui">AI cleaned source</span> section: only the code, one block per function or module. The report itself stays in the Assistant, under <span class="ui">Saved runs</span>. The last five runs are kept.</li>
 </ol>
 <figure><img src="/docs/img/file.jpg" alt="File analysis in its own tab: disassembly on the left, pseudo-code on the right" loading="lazy"/><figcaption>A file opened in its own tab: disassembly on the left, pseudo-code on the right (sample data).</figcaption></figure>
 <h2 id="files">Import and analyse your own files (Files page)</h2>
-<p>The <span class="ui">Files</span> button (top bar, just before <span class="ui">API</span>) opens a workspace for samples you already have: nothing needs to be scanned first. Everything happens on that page: the import, the analysis, the assistant and the history of earlier imports.</p>
+<p>The <span class="ui">Files</span> button (first in the top bar; on the Files page it becomes <span class="ui">App</span>, which leads back) opens a workspace for samples you already have: nothing needs to be scanned first. Everything happens on that page: the import, the analysis, the assistant and the history of earlier imports.</p>
 <ol>
   <li>Drop the sample on the box, or click it to choose a file.</li>
-  <li>For a password-protected zip, check <span class="ui">Archive password</span>: it is filled with <code>infected</code>, the usual password for malware samples. Type another one when needed. Each file in the archive is analysed (25 at most); 7z and RAR must be repacked as zip.</li>
+  <li>For a password-protected zip, check <span class="ui">Archive password</span>: it is filled with <code>infected</code>, the usual password for malware samples. Type another one when needed. Each file in the archive is analysed (25 at most); A 7z, an installer or another archive is imported as one file: open it with its Unpack section (see below). RAR must be repacked.</li>
   <li>Press <span class="ui">Import and analyse</span>. The files appear on the right, in the same file view as a file found on a site: strings, hex, disassembly, and the decompilers and unpackers described below.</li>
   <li>Use the <span class="ui">AI</span> button of a file to hand it to the reverse agent, or open the <span class="ui">Assistant</span>.</li>
   <li><span class="ui">Imported files</span>, under the form, lists every earlier import. Click one to bring its analysis back, with everything that was already decompiled; filter the list by name, hash or domain; the cross deletes an import.</li>
@@ -281,8 +282,25 @@
   <li><b>Folder and case.</b> Without a scanned domain, the import becomes a <span class="ui">FILE</span> result of the chosen case and shows in that case in the app and in its graph. Choose <span class="ui">New case...</span> to create the case, in the chosen folder, at the same time.</li>
 </ul>
 <p><b>Filing an import later.</b> Open the import on the Files page: the line above the card has a <span class="ui">Case</span> list (shown as folder / case). Pick a case to move the import into it, or <span class="ui">No case</span> to take it out. An import that joined a scanned domain follows that domain's case.</p>
-<p class="tip">An imported file is never executed and never appears in the public feed. It is private to your account unless you file it in a team case.</p>
+<p><b>Sharing an import.</b> An import is private. To list it on <span class="ui">Public files</span>, tick <span class="ui">Share on Public files</span> before importing, or press the <span class="ui">Private</span> switch of an import in the list, or the lock on the right of the open file (click it twice to publish), and confirm: it turns to <span class="ui">Public</span>. Press it again to make the import private. Files that joined a scanned domain are only listed while that scan is public too.</p>
+<p class="warn"><b>Public means anyone.</b> A shared file and its whole analysis (strings, hex preview, decompiled code, macros, AI cleaned source) can be read without signing in. The file itself cannot be downloaded there, and nobody can start a tool on it.</p>
+<p class="tip">An imported file is never executed. Unless you share it, it is private to your account, or to the team of the case you file it in.</p>
 <p class="warn"><b>AI cleaned source is the model's reading.</b> It is written by the assistant from the static analysis, not produced by a decompiler: names and comments are its interpretation. Check a block against the disassembly or the decompiled source before relying on it.</p>
+<h2 id="unpack">Installers and archives (NSIS, Inno Setup, MSI, CAB, 7z)</h2>
+<p>An installer hides the real program inside. The <span class="ui">UNPACK</span> section of a file takes it apart without running it.</p>
+<ol>
+  <li>Open the file. A file recognised as an installer or an archive has the <span class="ui">Installer</span> or <span class="ui">Archive</span> tag and an <span class="ui">UNPACK</span> section.</li>
+  <li>Press <span class="ui">Unpack</span>. For a zip, a 7z or a self-extracting archive, type the password first (it is filled with <code>infected</code>).</li>
+  <li>The section lists every file found inside with its size and hash. The files worth analysing, programs first, then scripts and documents (30 at most), are added to the file list of the result and analysed like any other file: open one to get its strings, disassembly, decompiler and the <span class="ui">AI</span> button.</li>
+</ol>
+<table>
+  <tr><th>Format</th><th>Read with</th></tr>
+  <tr><td>NSIS installer, CAB, self-extracting program, 7z, zip, tar, gzip, xz, bzip2</td><td>7-Zip</td></tr>
+  <tr><td>Inno Setup installer</td><td>innoextract</td></tr>
+  <tr><td>MSI package</td><td>msiextract (msitools)</td></tr>
+</table>
+<p class="tip">This follows <a href="https://github.com/Bioruebe/UniExtract2" target="_blank" rel="noopener">Universal Extractor 2</a>, which is a Windows program in front of many extractors and starts the installer for some formats. Here only the open engines it uses for these formats run, and they only read the file: nothing is installed or executed. RAR is not supported.</p>
+<p class="warn"><b>Limits.</b> Unpacking stops after 120 seconds, 512 MB or 5,000 files; what was written before is still listed and marked incomplete. A file inside that is itself an installer can be unpacked again from its own section.</p>
 <h2 id="upx">Packed files (UPX)</h2>
 <p>An executable packed with UPX is restored as soon as it is imported or analysed, before anything else looks at it. A green line at the top of the file says <span class="ui">Unpacked from UPX</span>, with the hash of the packed file and of the restored one.</p>
 <ul>
@@ -359,18 +377,20 @@ hig.ports.port == 3389
 (efi.crypto_btc exists OR efi.crypto_eth exists) AND kind == "domain"</code></pre>
 <table>
   <tr><th>Operator</th><th>Meaning</th></tr>
-  <tr><td><code>==</code> <code>!=</code></td><td>Equal, different</td></tr>
+  <tr><td><code>==</code> <code>!=</code></td><td>Equal, different. A flag is written bare: <code>efa.is_go == true</code></td></tr>
+  <tr><td><code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code></td><td>Compare numbers: <code>final_status &gt;= 400</code>, <code>efa.size &gt; 1000000</code></td></tr>
   <tr><td><code>contains</code> <code>startswith</code> <code>endswith</code></td><td>Text match</td></tr>
   <tr><td><code>~=</code></td><td>Regular expression</td></tr>
-  <tr><td><code>in</code></td><td>One of a list</td></tr>
+  <tr><td><code>in</code></td><td>One of a list: <code>efa.file_type in ["pe","elf"]</code></td></tr>
   <tr><td><code>exists</code> <code>not exists</code></td><td>The field has a value (an empty list does not count)</td></tr>
   <tr><td><code>AND</code> <code>OR</code> <code>NOT</code> <code>( )</code></td><td>Combine conditions. Write the words; <code>&amp;&amp;</code> and <code>||</code> are not accepted.</td></tr>
 </table>
 <p>A field that holds a list matches when any item matches.</p>
+<p><b>Fields of files.</b> Every analysed file of a result is under <code>efa</code>, so a file field is written with that prefix: <code>efa.file_type == "pe"</code>, <code>efa.sha256 == "..."</code>, <code>efa.entropy &gt;= 7.2</code>, <code>efa.die.values.name contains "UPX"</code>, <code>efa.go.module contains "stealer"</code>, <code>efa.dotnet.obfuscator exists</code>, <code>efa.office.auto_exec.keyword == "AutoOpen"</code>, <code>efa.jsdeobf.new_indicators.urls exists</code>, <code>efa.installer.files.name endswith ".exe"</code>. The <span class="ui">?</span> reference lists them all. On <span class="ui">Public files</span> the file is the result, so the same fields are written without the prefix.</p>
 
 <h2 id="feeds">Browse the feeds</h2>
 <ol>
-  <li><span class="ui">Public</span> lists every scan not marked private. <span class="ui">Intel</span> is the team feed: your scans and everything filed in the cases of your teams, private scans included.</li>
+  <li><span class="ui">Public scan</span> lists every scan not marked private. <span class="ui">Team scan</span> is the team feed: your scans and everything filed in the cases of your teams, private scans included.</li>
   <li>Use the filter panel (on the left on a desktop screen, behind the filter button on a phone): type, HTTP status, features such as screenshot, root files, open ports, Telegram or wallets, and a date range. Several filters narrow the list together.</li>
   <li>For anything more precise, type an advanced query and press <span class="ui">Run query</span>.</li>
   <li>Click a result to expand it in the list; click it again to fold it. Click its name to open the result on its own page in a new tab.</li>
@@ -378,6 +398,18 @@ hig.ports.port == 3389
 </ol>
 <figure><img src="/docs/img/feed.jpg" alt="The feed with its filter panel" loading="lazy"/><figcaption>A feed with its filter panel.</figcaption></figure>
 
+<h2 id="public-files">Browse the public files</h2>
+<p><span class="ui">Public files</span>, next to <span class="ui">Public scan</span>, lists files instead of sites: every file analysed on a public scan, and every import someone shared. No sign-in is needed.</p>
+<ol>
+  <li>Type in the search bar to match a file name, a hash, a domain, a format or a detection.</li>
+  <li>Use the filter panel: <span class="ui">Type</span> (programs, documents, scripts, installers, mobile), <span class="ui">Origin</span> (found on a site or imported), what the file is built with (Go, .NET, PyInstaller, Java, Android), its protection (UPX, still packed, high entropy, packer detected, obfuscated), what a document or a script holds (macros, auto-run macro, external link, embedded object, hidden addresses), installers and archives, and the date.</li>
+  <li>For anything more precise, type an advanced query: <code>file_type == "pe" AND entropy &gt;= 7.2</code>, <code>go.module contains "stealer"</code>, <code>office.auto_exec.keyword == "AutoOpen"</code>, <code>size &gt; 1000000</code>. Press <span class="ui">?</span> for every field and examples.</li>
+  <li>Click a card to expand the file: identity and hashes, Detect-It-Easy, program headers, Go symbols, decompiled sources, macros, the cleaned script, unpacked content, strings and the hex preview.</li>
+  <li>Click the file name to open the same analysis on its own page, everything expanded, with an address you can share.</li>
+  <li>Click a tag, a type or a value inside a file to filter on it.</li>
+</ol>
+<figure><img src="/docs/img/public-files.jpg" alt="Public files: the filter panel on the left, one card per file with its tags on the right" loading="lazy"/><figcaption>Public files: filters made for files, and one card per file with its tags.</figcaption></figure>
+<p class="tip">Tools cannot be started from this page and the file cannot be downloaded: it shows what was already analysed. To put one of your imports here, see <a href="#files">the Files page</a>.</p>
 <h2 id="similar">Find pages that look alike</h2>
 <ol>
   <li>Open a result that has a screenshot, in a feed.</li>
@@ -479,7 +511,23 @@ curl -s -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
 
 # query your results
 curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"query":"final_status == 200 AND dns.A exists"}' $BASE/api/v1/query</code></pre>
+  -d '{"query":"final_status == 200 AND dns.A exists"}' $BASE/api/v1/query
+
+# import a file (never executed); add -F public=true to list it on Public files
+curl -s -H "Authorization: Bearer $KEY" -F file=@sample.exe $BASE/api/v1/files/upload
+
+# unpack an installer or an archive: use the _id and the path of the answer above
+curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"password":""}' \
+  "$BASE/api/v1/results/RESULT_ID/efa/extract?path=/sample.exe"
+
+# share an import, or make it private again with false
+curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"public":true}' $BASE/api/v1/files/IMPORT_ID/share
+
+# search the public files (no key needed)
+curl -s -H 'Content-Type: application/json' \
+  -d '{"query":"file_type == \"pe\" AND entropy >= 7.2"}' $BASE/api/v1/public/files/query</code></pre>
+<p>The other tools of a file are called the same way as <code>extract</code>: <code>go</code>, <code>java</code>, <code>dotnet</code>, <code>python</code>, <code>office</code> and <code>js</code>. <span class="ui">API reference</span> in the API panel lists every endpoint with its fields.</p>
 </section>
 
 <section data-group="AI assistant">

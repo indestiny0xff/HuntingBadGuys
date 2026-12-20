@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>Intel Feed - {{APP_NAME}}</title>
-  <meta name="description" content="Authenticated analyst intel feed - team scans with extracted file analysis (EFA) and IOC extraction (EFI)."/>
+  <title>Team scan - {{APP_NAME}}</title>
+  <meta name="description" content="Team scan feed for signed-in analysts - team scans with extracted file analysis (EFA) and IOC extraction (EFI)."/>
   <meta name="robots" content="noindex, nofollow"/>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -475,7 +475,7 @@
   <a href="/" class="logo">
     <span class="logo-wm">{{BRAND_A}}<em>{{BRAND_B}}</em></span>
   </a>
-  <span class="ro-badge" style="background:rgba(var(--accent-rgb),.12);border:1px solid rgba(var(--accent-rgb),.3);color:var(--accent);border-radius:5px;padding:.1rem .4rem">Intel · Team Feed</span>
+  <span class="ro-badge" style="background:rgba(var(--accent-rgb),.12);border:1px solid rgba(var(--accent-rgb),.3);color:var(--accent);border-radius:5px;padding:.1rem .4rem">Team scan</span>
   <div class="hdr-stats">
     <div class="hdr-stat"><span class="hdr-val" id="st-total">-</span><span class="hdr-lbl">Scans</span></div>
     <div class="hdr-stat"><span class="hdr-val" id="st-dom">-</span><span class="hdr-lbl">Domains</span></div>
@@ -484,8 +484,9 @@
   </div>
   <div class="hdr-right">
     <a href="/app" class="btn">App</a>
-    <a href="/" class="btn">Public</a>
-    <a href="/intel" class="btn">Intel</a>
+    <a href="/intel" class="btn">Team scan</a>
+    <a href="/" class="btn">Public scan</a>
+    <a href="/public/files" class="btn">Public files</a>
     <a href="/blog" class="btn">Blog</a>
     <div class="theme-menu"><button type="button" class="btn theme-btn" onclick="hbgToggleThemeMenu(event)" aria-haspopup="true" aria-expanded="false" title="Accent colour"><span class="theme-dot"></span>Theme</button><div class="theme-list" role="menu"><button type="button" role="menuitem" data-theme="purple" onclick="hbgApplyTheme('purple')"><span class="theme-dot" style="background:#7c3aed"></span>Purple</button><button type="button" role="menuitem" data-theme="red" onclick="hbgApplyTheme('red')"><span class="theme-dot" style="background:#ef4444"></span>Red</button><button type="button" role="menuitem" data-theme="green" onclick="hbgApplyTheme('green')"><span class="theme-dot" style="background:#22c55e"></span>Green</button><button type="button" role="menuitem" data-theme="blue" onclick="hbgApplyTheme('blue')"><span class="theme-dot" style="background:#3b82f6"></span>Blue</button><button type="button" role="menuitem" data-theme="black" onclick="hbgApplyTheme('black')"><span class="theme-dot" style="background:var(--text)"></span>Black</button></div></div>
     <button type="button" class="btn mode-btn" onclick="hbgToggleMode()" title="Light / dark mode" aria-label="Toggle light or dark mode"><span class="mode-icon">&#9728;</span></button>
@@ -640,6 +641,7 @@
 <div id="lb" onclick="closeLb()"><img id="lb-img" src="" alt=""/></div>
 <div id="toast"></div>
 
+<script src="/static/filefields.js"></script>
 <script>
 'use strict';
 
@@ -1097,6 +1099,10 @@ const AC_FIELDS=[
 const AC_OPS=[
   {f:'==',         d:'Equals (exact match)',          e:'field == "value"'},
   {f:'!=',         d:'Not equals',                    e:'field != "value"'},
+  {f:'>',d:'Greater than (numbers)',e:'final_status > 399'},
+  {f:'>=',d:'Greater than or equal (numbers)',e:'final_status >= 400'},
+  {f:'<',d:'Less than (numbers)',e:'efa.size < 4096'},
+  {f:'<=',d:'Less than or equal (numbers)',e:'efa.entropy <= 4'},
   {f:'contains',   d:'String contains (case-insens)', e:'field contains "partial"'},
   {f:'startswith', d:'String starts with',            e:'field startswith "prefix"'},
   {f:'endswith',   d:'String ends with',              e:'field endswith "suffix"'},
@@ -1304,6 +1310,7 @@ const HELP_DATA=[
   ]},
 ];
 
+if(window.HBG_FILES){AC_FIELDS.push(...HBG_FILES.scanFields);HELP_DATA.push(...HBG_FILES.scanHelp)}
 function toggleHelp(){document.getElementById('help-modal').classList.toggle('open')}
 function buildHelp(){
   const body=document.getElementById('help-body');
